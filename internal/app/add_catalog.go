@@ -69,6 +69,19 @@ type catalogAddLocation struct {
 	directory agentdir.Directory
 }
 
+const ErrorCatalogRootUnresolved = "catalog_root_unresolved"
+
+type CatalogRootError struct {
+	Code     string
+	Value    string
+	Expected string
+}
+
+func (e *CatalogRootError) Error() string {
+	return fmt.Sprintf("%s %q: esperado %s; reconfigure com 'skills-manager config set <raiz>'",
+		e.Code, e.Value, e.Expected)
+}
+
 func (a CatalogAdder) catalogLocation(ctx context.Context) (catalogAddLocation, error) {
 	configured, err := a.store.Load(ctx)
 	if err != nil {
@@ -77,7 +90,9 @@ func (a CatalogAdder) catalogLocation(ctx context.Context) (catalogAddLocation, 
 	path := configured.CatalogPath
 	directory, err := agentdir.FromSkillsPath(path)
 	if err != nil {
-		return catalogAddLocation{}, fmt.Errorf("catalog_root_unresolved %q: esperado <raiz>/<.agents|.claude|.devin>/skills; reconfigure com 'skills-manager config set <raiz>'", path)
+		return catalogAddLocation{}, &CatalogRootError{
+			Code: ErrorCatalogRootUnresolved, Value: path, Expected: "<raiz>/<.agents|.claude|.devin>/skills",
+		}
 	}
 	return catalogAddLocation{path: path, root: filepath.Dir(filepath.Dir(path)), directory: directory}, nil
 }

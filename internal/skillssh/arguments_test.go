@@ -72,6 +72,43 @@ func TestAddRequestRejectsAllOption(t *testing.T) {
 	}
 }
 
+func TestSkillSelectionArgsTreatsOptionLikeNamesAsValues(t *testing.T) {
+	names := []string{"Design Review", "--list", "-g", "--agent=*", "--all"}
+	want := []string{"--skill=Design Review", "--skill=--list", "--skill=-g", "--skill=--agent=*", "--skill=--all"}
+	args := SkillSelectionArgs(names)
+	if !slices.Equal(args, want) {
+		t.Fatalf("selection args = %q, want %q", args, want)
+	}
+	command := append([]string{"skills", "add", "owner/repo"}, want...)
+	assertAddArguments(t, args, AddInstall, append(command, "--agent", "codex", "-y"))
+}
+
+func TestAddRequestListsWhenAnySkillSelectorIsMissingAName(t *testing.T) {
+	for _, extras := range [][]string{
+		{"--skill"}, {"--skill", ""}, {"--skill="}, {"--skill", "--copy"}, {"--skill", "--list"},
+		{"-s"}, {"-s", ""}, {"-s="}, {"-ys", "-y"}, {"-s", "--", "name"}, {"--skill=x", "-s"},
+	} {
+		assertAddArguments(t, extras, AddListForSelection, []string{"skills", "add", "owner/repo", "--list"})
+	}
+}
+
+func TestAddRequestRejectsWildcardInEveryAgentValueForm(t *testing.T) {
+	for _, extras := range [][]string{
+		{"--agent", "*"}, {"--agent=*"}, {"-a", "*"}, {"-a*"}, {"-a=*"}, {"-ya*"}, {"--agent", "codex", "*"},
+	} {
+		_, err := ParseAddRequest("owner/repo", append(extras, "--skill", "x"))
+		assertUsageError(t, err, extras[0])
+		if !strings.Contains(err.Error(), `valor "*"`) {
+			t.Errorf("error = %v, want offending wildcard", err)
+		}
+	}
+}
+
+func TestAddRequestAllowsSkillWildcardWithExplicitAgent(t *testing.T) {
+	extras := []string{"--agent", "codex", "--skill", "*"}
+	assertAddArguments(t, extras, AddInstall, []string{"skills", "add", "owner/repo", "--agent", "codex", "--skill", "*", "-y"})
+}
+
 func assertAddArguments(t *testing.T, extras []string, mode AddMode, want []string) {
 	t.Helper()
 	request, err := ParseAddRequest("owner/repo", extras)

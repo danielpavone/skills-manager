@@ -11,6 +11,7 @@ import (
 type SourceSkill struct {
 	Name        string
 	Description string
+	CatalogName string
 }
 
 func ReadSourceSkills(command InteractiveCommand, source string) ([]SourceSkill, error) {

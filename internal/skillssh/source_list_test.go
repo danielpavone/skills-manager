@@ -35,17 +35,29 @@ func (e FakeSkillsExitCode) ExitCode() int { return int(e) }
 
 func TestReadSourceSkillsParsesPublishedOutput(t *testing.T) {
 	command := &FakeSourceListCommand{output: readListFixture(t, "skills-1.10.1-list.stdout")}
-	want := []SourceSkill{{Name: "alpha", Description: "A local skill."}, {Name: "charlie", Description: "A second skill."}}
+	want := []SourceSkill{{Name: "alpha", CatalogName: "alpha", Description: "A local skill."}, {Name: "charlie", CatalogName: "charlie", Description: "A second skill."}}
 	got, err := ReadSourceSkills(command, "./source")
 	if err != nil || !slices.Equal(got, want) {
 		t.Fatalf("List = %+v, %v; want %+v", got, err, want)
 	}
 }
 
+func TestReadSourceSkillsParsesLinuxConsoleFixture(t *testing.T) {
+	command := &FakeSourceListCommand{output: readListFixture(t, "skills-1.10.1-linux-list.stdout")}
+	want := []SourceSkill{
+		{Name: "--list", CatalogName: "list", Description: "Option-like skill."},
+		{Name: "Design Review", CatalogName: "design-review", Description: "Checklist for review."},
+	}
+	got, err := ReadSourceSkills(command, "./source")
+	if err != nil || !slices.Equal(got, want) {
+		t.Fatalf("Linux console list = %+v, %v; want %+v", got, err, want)
+	}
+}
+
 func TestReadSourceSkillsParsesGroupedColoredEntriesAndOptionalDescription(t *testing.T) {
 	output := "◇  \x1b[1mAvailable Skills\x1b[0m\r\nGroup\r\n│    alpha\r\n│      descrição\r\nGeneral\r\n│    bravo\r\n└  Done\r\n"
 	command := &FakeSourceListCommand{output: output}
-	want := []SourceSkill{{Name: "alpha", Description: "descrição"}, {Name: "bravo"}}
+	want := []SourceSkill{{Name: "alpha", CatalogName: "alpha", Description: "descrição"}, {Name: "bravo", CatalogName: "bravo"}}
 	got, err := ReadSourceSkills(command, "./source")
 	if err != nil || !slices.Equal(got, want) {
 		t.Fatalf("List = %+v, %v; want %+v", got, err, want)
@@ -54,7 +66,7 @@ func TestReadSourceSkillsParsesGroupedColoredEntriesAndOptionalDescription(t *te
 
 func TestParseSourceSkillListParsesNotionPackNames(t *testing.T) {
 	got := parseSourceSkillList("◇  Available Notion packs\n│  My pack\n│    Description.\n│  Other pack\n└  Done")
-	want := []SourceSkill{{Name: "My pack", Description: "Description."}, {Name: "Other pack"}}
+	want := []SourceSkill{{Name: "My pack", CatalogName: "my-pack", Description: "Description."}, {Name: "Other pack", CatalogName: "other-pack"}}
 	if !slices.Equal(got, want) {
 		t.Fatalf("parsed packs = %+v, want %+v", got, want)
 	}

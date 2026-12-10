@@ -18,21 +18,24 @@ type InteractiveCommand interface {
 type ExecFactory struct{}
 
 func (ExecFactory) NewCommand(ctx context.Context, root string, args []string) (InteractiveCommand, error) {
-	return newSkillsCommand(ctx, root, args)
+	return newSkillsCommand(ctx, root, args, false)
 }
 
 func (ExecFactory) NewSourceListCommand(ctx context.Context, root string, args []string) (InteractiveCommand, error) {
-	return newSkillsCommand(ctx, root, args, "NO_COLOR=1", "FORCE_COLOR=0", "CI=1", "ACCESSIBLE=1")
+	return newSkillsCommand(ctx, root, args, true)
 }
 
-func newSkillsCommand(ctx context.Context, root string, args []string, environment ...string) (InteractiveCommand, error) {
+func newSkillsCommand(ctx context.Context, root string, args []string, capture bool) (InteractiveCommand, error) {
 	command := exec.CommandContext(ctx, "npx", args...)
 	if command.Err != nil {
 		return nil, &CommandError{Code: ErrorCLIUnavailable, message: ` "npx": esperado Node.js 22.20 ou superior no PATH para executar o skills.sh`, cause: command.Err}
 	}
 	command.Dir = root
 	command.Env = append(command.Environ(), "npm_config_yes=true")
-	command.Env = append(command.Env, environment...)
+	if capture {
+		command.Env = append(command.Env, "NO_COLOR=1", "FORCE_COLOR=0", "CI=1", "ACCESSIBLE=1")
+		return newSourceListExec(ctx, command), nil
+	}
 	return &execCommand{command}, nil
 }
 

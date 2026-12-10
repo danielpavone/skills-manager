@@ -48,6 +48,8 @@ func ParseAddRequest(source string, extras []string) (AddRequest, error) {
 
 func (r AddRequest) Mode() AddMode {
 	switch {
+	case r.flags&flagMissingSkill != 0:
+		return AddListForSelection
 	case r.flags&flagList != 0:
 		return AddList
 	case r.flags&flagSkill == 0:
@@ -55,6 +57,15 @@ func (r AddRequest) Mode() AddMode {
 	default:
 		return AddInstall
 	}
+}
+
+// SkillSelectionArgs keeps every selected name in one option token.
+func SkillSelectionArgs(names []string) []string {
+	args := make([]string, 0, len(names))
+	for _, name := range names {
+		args = append(args, "--skill="+name)
+	}
+	return args
 }
 
 func (r AddRequest) Arguments(directory agentdir.Directory) []string {

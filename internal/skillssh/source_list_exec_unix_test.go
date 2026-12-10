@@ -1,0 +1,130 @@
+//go:build darwin || linux
+
+package skillssh
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os/exec"
+	"strconv"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+)
+
+const pipeHoldingNpx FakeNpxExecutable = `/bin/sleep 30 &
+printf '%s %s\n' "$$" "$!"
+if [ "$SKILLS_TEST_WAIT_FOR_DESCENDANT" = yes ]; then wait; fi`
+
+type sourceListPIDOutput struct {
+	buffer bytes.Buffer
+	line   chan string
+}
+
+func (o *sourceListPIDOutput) Write(chunk []byte) (int, error) {
+	length, err := o.buffer.Write(chunk)
+	if line, _, ok := strings.Cut(o.buffer.String(), "\n"); ok {
+		o.line <- line
+		o.buffer.Reset()
+	}
+	return length, err
+}
+
+func TestCapturedListCancellationKillsDescendantAndDrainsPipes(t *testing.T) {
+	for _, parentWaits := range []bool{true, false} {
+		t.Run(fmt.Sprintf("parent_waits_%t", parentWaits), func(t *testing.T) {
+			checkCapturedListCancellation(t, parentWaits)
+		})
+	}
+}
+
+func checkCapturedListCancellation(t *testing.T, parentWaits bool) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	command, output := startPipeHoldingList(t, ctx, parentWaits)
+	finished := make(chan error, 1)
+	go func() { finished <- command.Run() }()
+	parent, descendant := awaitSourceChildPIDs(t, output)
+	assertLivePipeHolder(t, parent, descendant, parentWaits)
+	cancel()
+	assertCanceledSourceList(t, finished)
+	assertSourceProcessStopped(t, descendant)
+}
+
+func assertLivePipeHolder(t *testing.T, parent, descendant int, parentWaits bool) {
+	t.Helper()
+	t.Cleanup(func() {
+		if t.Failed() && isSourceProcessRunning(descendant) {
+			_ = syscall.Kill(descendant, syscall.SIGKILL)
+		}
+	})
+	if !parentWaits {
+		assertSourceProcessStopped(t, parent)
+	}
+	if !isSourceProcessRunning(descendant) {
+		t.Fatal("fake descendant exited before cancellation")
+	}
+}
+
+func startPipeHoldingList(t *testing.T, ctx context.Context, parentWaits bool) (InteractiveCommand, <-chan string) {
+	t.Helper()
+	pipeHoldingNpx.Install(t)
+	t.Setenv("SKILLS_TEST_WAIT_FOR_DESCENDANT", map[bool]string{true: "yes", false: "no"}[parentWaits])
+	command, err := (ExecFactory{}).NewSourceListCommand(ctx, t.TempDir(), []string{"skills", "add", "source", "--list"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	output := &sourceListPIDOutput{line: make(chan string, 1)}
+	command.SetStdout(output)
+	command.SetStderr(io.Discard)
+	return command, output.line
+}
+
+func awaitSourceChildPIDs(t *testing.T, output <-chan string) (int, int) {
+	t.Helper()
+	select {
+	case line := <-output:
+		var parent, descendant int
+		if _, err := fmt.Sscan(line, &parent, &descendant); err != nil || parent <= 1 || descendant <= 1 {
+			t.Fatalf("fake output = %q, want parent and descendant PIDs: %v", line, err)
+		}
+		return parent, descendant
+	case <-time.After(5 * time.Second):
+		t.Fatal("fake did not start a descendant")
+		return 0, 0
+	}
+}
+
+func assertCanceledSourceList(t *testing.T, finished <-chan error) {
+	t.Helper()
+	select {
+	case err := <-finished:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("Run = %v, want context.Canceled", err)
+		}
+	case <-time.After(4 * time.Second):
+		t.Fatal("captured list did not return after cancellation")
+	}
+}
+
+func assertSourceProcessStopped(t *testing.T, pid int) {
+	t.Helper()
+	deadline := time.Now().Add(time.Second)
+	for isSourceProcessRunning(pid) {
+		if time.Now().After(deadline) {
+			t.Fatalf("process %d is still running after group cancellation", pid)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func isSourceProcessRunning(pid int) bool {
+	output, err := exec.Command("/bin/ps", "-o", "stat=", "-p", strconv.Itoa(pid)).Output()
+	state := strings.TrimSpace(string(output))
+	return err == nil && state != "" && !strings.HasPrefix(state, "Z")
+}

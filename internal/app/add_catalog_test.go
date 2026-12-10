@@ -107,9 +107,23 @@ func TestCatalogAdderRejectsDirectCatalog(t *testing.T) {
 	factory, reader := &FakeSkillsCommandFactory{}, &FakeCatalogReader{}
 	adder := NewCatalogAdder(catalogAddStore(path), reader, factory, "", nil)
 	_, err := adder.Prepare(t.Context(), "owner/repo", nil)
+	assertCatalogRootError(t, err, path)
+	_, err = adder.ListSourceSkills(t.Context(), "owner/repo")
+	assertCatalogRootError(t, err, path)
+	if factory.args != nil || len(reader.paths) != 0 {
+		t.Fatalf("factory args = %q, reads = %q; want no I/O", factory.args, reader.paths)
+	}
+}
+
+func assertCatalogRootError(t *testing.T, err error, path string) {
+	t.Helper()
+	var rootErr *CatalogRootError
+	if !errors.As(err, &rootErr) || rootErr.Code != ErrorCatalogRootUnresolved || rootErr.Value != path || rootErr.Expected != "<raiz>/<.agents|.claude|.devin>/skills" {
+		t.Fatalf("error = %#v, want typed catalog root error for %q", err, path)
+	}
 	want := `catalog_root_unresolved "` + path + `": esperado <raiz>/<.agents|.claude|.devin>/skills; reconfigure com 'skills-manager config set <raiz>'`
-	if err == nil || err.Error() != want || factory.args != nil || len(reader.paths) != 0 {
-		t.Fatalf("Prepare error = %v, factory args = %q, reads = %q; want %q before I/O", err, factory.args, reader.paths, want)
+	if err.Error() != want {
+		t.Fatalf("error = %q, want %q", err, want)
 	}
 }
 

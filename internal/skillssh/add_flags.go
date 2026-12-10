@@ -14,17 +14,22 @@ const (
 	flagSkill
 	flagAgent
 	flagYes
+	flagMissingSkill
+	flagAllAgents
 )
 
 func checkedAddFlags(extras []string, optionEnd int) (addFlags, error) {
 	var flags addFlags
-	for index, option := range extras {
-		current := parseAddFlags(option)
+	for index, token := range extras {
+		following := extras[min(index+1, optionEnd):optionEnd]
+		current := parseAddOption(token).effectiveFlags(following)
 		switch {
 		case current&flagGlobal != 0:
-			return 0, &UsageError{fmt.Sprintf("opção %q não suportada: o skills-manager instala somente no catálogo central; esperado opções de escopo de projeto", option)}
+			return 0, &UsageError{fmt.Sprintf("opção %q não suportada: o skills-manager instala somente no catálogo central; esperado opções de escopo de projeto", token)}
 		case current&flagAll != 0:
-			return 0, &UsageError{fmt.Sprintf("opção %q não suportada: instala para todos os agentes; esperado --skill '*'", option)}
+			return 0, &UsageError{fmt.Sprintf("opção %q não suportada: instala para todos os agentes; esperado --skill '*'", token)}
+		case index < optionEnd && current&flagAllAgents != 0:
+			return 0, &UsageError{fmt.Sprintf("opção %q com valor %q não suportada: instala para todos os agentes; esperado agente explícito, como 'codex'", token, "*")}
 		case index < optionEnd:
 			flags |= current
 		}
@@ -32,25 +37,67 @@ func checkedAddFlags(extras []string, optionEnd int) (addFlags, error) {
 	return flags, nil
 }
 
-func parseAddFlags(option string) addFlags {
+type addOption struct {
+	flags  addFlags
+	value  string
+	inline bool
+}
+
+func parseAddOption(option string) addOption {
 	if strings.HasPrefix(option, "--") {
-		name, _, _ := strings.Cut(option, "=")
-		return longAddFlag(name)
+		name, value, inline := strings.Cut(option, "=")
+		return addOption{flags: longAddFlag(name), value: value, inline: inline}
 	}
 	if !strings.HasPrefix(option, "-") {
-		return 0
+		return addOption{}
 	}
-	short := option[1:]
+	return parseShortAddOption(option[1:])
+}
+
+func parseShortAddOption(short string) addOption {
 	// The first value-taking short option consumes the rest of its token.
+	var value string
 	if end := strings.IndexAny(short, "as"); end >= 0 {
-		short = short[:end+1]
+		short, value = short[:end+1], short[end+1:]
 	}
 	shortFlags := map[byte]addFlags{'g': flagGlobal, 'l': flagList, 's': flagSkill, 'a': flagAgent, 'y': flagYes}
 	var flags addFlags
 	for index := range len(short) {
 		flags |= shortFlags[short[index]]
 	}
-	return flags
+	return addOption{flags: flags, value: strings.TrimPrefix(value, "="), inline: value != ""}
+}
+
+func (option addOption) effectiveFlags(following []string) addFlags {
+	if option.flags&flagSkill != 0 && !option.hasSkillValue(following) {
+		return option.flags | flagMissingSkill
+	}
+	if option.flags&flagAgent != 0 && option.hasAgentWildcard(following) {
+		return option.flags | flagAllAgents
+	}
+	return option.flags
+}
+
+func (option addOption) hasSkillValue(following []string) bool {
+	if option.inline {
+		return strings.TrimSpace(option.value) != ""
+	}
+	return len(following) > 0 && strings.TrimSpace(following[0]) != "" && !strings.HasPrefix(following[0], "-")
+}
+
+func (option addOption) hasAgentWildcard(following []string) bool {
+	if option.inline {
+		return option.value == "*"
+	}
+	for _, token := range following {
+		if token == "*" {
+			return true
+		}
+		if token != "-" && strings.HasPrefix(token, "-") {
+			return false
+		}
+	}
+	return false
 }
 
 func longAddFlag(name string) addFlags {

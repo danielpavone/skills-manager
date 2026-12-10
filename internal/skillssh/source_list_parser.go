@@ -10,7 +10,7 @@ func parseSourceSkillList(output string) []SourceSkill {
 		switch {
 		case nameIndent == 0:
 			nameIndent = sourceListNameIndent(line)
-		case strings.HasPrefix(line, "└"):
+		case strings.HasPrefix(line, "└"), strings.HasPrefix(line, "—"):
 			return skills
 		default:
 			skills = appendSourceSkillLine(skills, line, nameIndent)
@@ -21,9 +21,9 @@ func parseSourceSkillList(output string) []SourceSkill {
 
 func sourceListNameIndent(line string) int {
 	switch line {
-	case "◇  Available Skills":
+	case "◇  Available Skills", "o  Available Skills":
 		return 4
-	case "◇  Available Notion packs":
+	case "◇  Available Notion packs", "o  Available Notion packs":
 		return 2
 	default:
 		return 0
@@ -31,17 +31,17 @@ func sourceListNameIndent(line string) int {
 }
 
 func appendSourceSkillLine(skills []SourceSkill, line string, nameIndent int) []SourceSkill {
-	content, framed := strings.CutPrefix(line, "│")
-	if !framed {
+	if !strings.HasPrefix(line, "│") && !strings.HasPrefix(line, "|") {
 		return skills
 	}
+	content := strings.TrimPrefix(strings.TrimPrefix(line, "│"), "|")
 	value := strings.TrimLeft(content, " ")
 	if value == "" {
 		return skills
 	}
 	switch len(content) - len(value) {
 	case nameIndent:
-		return append(skills, SourceSkill{Name: value})
+		return append(skills, SourceSkill{Name: value, CatalogName: sourceCatalogName(value)})
 	case nameIndent + 2:
 		if last := len(skills) - 1; last >= 0 && skills[last].Description == "" {
 			skills[last].Description = value

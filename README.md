@@ -78,9 +78,9 @@ skills-manager add owner/repo --list
 
 Caminhos locais relativos partem do diretório onde você executa `skills-manager`, e `~/` aponta para o seu diretório pessoal. A instalação roda com `-y` na raiz do repositório central, onde o skills.sh grava `skills-lock.json`. Escolha os nomes com `--skill` ou use `--skill '*'` para instalar todas as skills da fonte. O resumo lista as skills novas no catálogo. Use a TUI para vinculá-las ao projeto.
 
-Sem `--skill`, `add` lista as skills disponíveis, orienta como instalar e retorna código `2`. Para apenas listar, use `-l` ou `--list`.
+Sem um nome em `-s` ou `--skill`, `add` lista as skills disponíveis, orienta como instalar e retorna código `2`. Para apenas listar, use `-l` ou `--list`. Se o nome começar com hífen, use a forma `--skill=<nome>`.
 
-O comando recusa `-g`, `--global` e `--all`. O catálogo precisa seguir a estrutura `<raiz>/<.agents|.claude|.devin>/skills`. Se a configuração aponta para uma pasta de catálogo direto, use `skills-manager config set <raiz>` com o `--target` correspondente, quando necessário.
+O comando recusa `-g`, `--global`, `--all` e o curinga `'*'` em `--agent` ou `-a`. O catálogo precisa seguir a estrutura `<raiz>/<.agents|.claude|.devin>/skills`. Se a configuração aponta para uma pasta de catálogo direto, use `skills-manager config set <raiz>` com o `--target` correspondente, quando necessário.
 
 ## Gerenciando as skills do projeto
 

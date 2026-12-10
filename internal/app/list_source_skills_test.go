@@ -30,7 +30,7 @@ func TestCatalogAdderListSourceSkillsCapturesListAtCentralRoot(t *testing.T) {
 	factory := &FakeSkillsCommandFactory{command: &FakeCapturedSkillsCommand{}}
 	adder := NewCatalogAdder(catalogAddStore(agentdir.SkillsPath(root, agentdir.Claude)), nil, factory, invocation, nil)
 	got, err := adder.ListSourceSkills(t.Context(), "./source")
-	want := []SourceSkill{{Name: "alpha", Description: "Description."}}
+	want := []SourceSkill{{Name: "alpha", CatalogName: "alpha", Description: "Description."}}
 	if err != nil || !slices.Equal(got, want) {
 		t.Fatalf("ListSourceSkills = %+v, %v; want %+v", got, err, want)
 	}
