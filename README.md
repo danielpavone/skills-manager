@@ -82,6 +82,8 @@ Por padrão, o CLI e a TUI instalam para Codex, Claude Code e Devin nas pastas `
 
 Use `-l` ou `--list` para listar e receber o código de saída do skills.sh. A listagem explícita descarta seletores `-s` ou `--skill` incompletos e mantém as demais opções na ordem original. Sem uma opção de listagem explícita e sem um nome em `-s` ou `--skill`, `add` lista as skills disponíveis, orienta como instalar e retorna código `2`. Se o nome começar com hífen, use a forma `--skill=<nome>`.
 
+Na TUI, pressione `a` na lista de skills para informar a fonte, por exemplo `owner/repo`. As skills disponíveis aparecem numa lista própria, onde `space` marca, `/` pesquisa e `[no catálogo]` indica as que já existem. `enter` instala as marcadas com as mesmas regras do comando `add`, e `esc` volta sem alterações. Ao terminar, a lista do projeto é recarregada com as seleções preservadas e uma linha de status informa as skills adicionadas ou o erro.
+
 O comando recusa `-g`, `--global`, `--all` e o curinga `'*'` em `--agent` ou `-a`. O catálogo precisa seguir a estrutura `<raiz>/<.agents|.claude|.devin>/skills`. Se a configuração aponta para uma pasta de catálogo direto, use `skills-manager config set <raiz>` com o `--target` correspondente, quando necessário.
 
 ## Gerenciando as skills do projeto
