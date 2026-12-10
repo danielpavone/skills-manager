@@ -24,6 +24,15 @@ type SelectionSessionUI interface {
 	ChooseAndApply(ctx context.Context, assessments []project.LinkAssessment, apply func(context.Context, project.Selection) (project.BatchResult, error)) (project.BatchResult, error)
 }
 
+type ReloadableSelectionSessionUI interface {
+	ChooseAndApplyWithReload(
+		ctx context.Context,
+		assessments []project.LinkAssessment,
+		apply func(context.Context, project.Selection) (project.BatchResult, error),
+		reload func(context.Context) ([]project.LinkAssessment, error),
+	) (project.BatchResult, error)
+}
+
 type ManageProject struct {
 	store     ConfigStore
 	reader    CatalogReader
@@ -40,6 +49,9 @@ func (m ManageProject) Manage(ctx context.Context, projectPath string) (project.
 	if err != nil {
 		return project.BatchResult{}, err
 	}
+	if session, ok := m.selection.(ReloadableSelectionSessionUI); ok {
+		return m.manageReloadableSession(ctx, projectPath, assessments, session)
+	}
 	if session, ok := m.selection.(SelectionSessionUI); ok {
 		return m.manageSession(ctx, projectPath, assessments, session)
 	}
@@ -50,20 +62,43 @@ func (m ManageProject) Manage(ctx context.Context, projectPath string) (project.
 	return m.applySelection(ctx, projectPath, assessments, changes)
 }
 
+func (m ManageProject) manageReloadableSession(ctx context.Context, projectPath string, assessments []project.LinkAssessment, session ReloadableSelectionSessionUI) (project.BatchResult, error) {
+	currentAssessments := assessments
+	apply := m.sessionApplier(projectPath, &currentAssessments)
+	reload := m.sessionReloader(projectPath, &currentAssessments)
+	result, err := session.ChooseAndApplyWithReload(ctx, assessments, apply, reload)
+	return result, normalizeSelectionError(err)
+}
+
 func (m ManageProject) manageSession(ctx context.Context, projectPath string, assessments []project.LinkAssessment, session SelectionSessionUI) (project.BatchResult, error) {
 	currentAssessments := assessments
-	result, err := session.ChooseAndApply(ctx, assessments, func(applyCtx context.Context, selection project.Selection) (project.BatchResult, error) {
-		changes, planErr := project.Plan(currentAssessments, selection)
+	result, err := session.ChooseAndApply(ctx, assessments, m.sessionApplier(projectPath, &currentAssessments))
+	return result, normalizeSelectionError(err)
+}
+
+func (m ManageProject) sessionApplier(projectPath string, current *[]project.LinkAssessment) func(context.Context, project.Selection) (project.BatchResult, error) {
+	return func(applyCtx context.Context, selection project.Selection) (project.BatchResult, error) {
+		changes, planErr := project.Plan(*current, selection)
 		if planErr != nil {
 			return project.BatchResult{}, planErr
 		}
-		batch, applyErr := m.applySelection(applyCtx, projectPath, currentAssessments, changes)
+		batch, applyErr := m.applySelection(applyCtx, projectPath, *current, changes)
 		if applyErr == nil {
-			currentAssessments = project.ApplyOperationResults(currentAssessments, batch.Results)
+			*current = project.ApplyOperationResults(*current, batch.Results)
 		}
 		return batch, applyErr
-	})
-	return result, normalizeSelectionError(err)
+	}
+}
+
+func (m ManageProject) sessionReloader(projectPath string, current *[]project.LinkAssessment) func(context.Context) ([]project.LinkAssessment, error) {
+	return func(reloadCtx context.Context) ([]project.LinkAssessment, error) {
+		reloaded, err := m.inspectProject(reloadCtx, projectPath)
+		if err != nil {
+			return nil, err
+		}
+		*current = reloaded
+		return reloaded, nil
+	}
 }
 
 func (m ManageProject) applySelection(ctx context.Context, projectPath string, assessments []project.LinkAssessment, changes []project.SelectionChange) (project.BatchResult, error) {

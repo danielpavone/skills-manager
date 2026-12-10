@@ -13,21 +13,34 @@ import (
 )
 
 type FakeProjectLinks struct {
-	assessments   []project.LinkAssessment
-	inspectErr    error
-	result        project.BatchResult
-	results       []project.BatchResult
-	inspectPath   string
-	inspectTarget agentdir.Directory
-	applyPath     string
-	changes       []project.SelectionChange
-	applyCalls    int
+	assessments      []project.LinkAssessment
+	inspectResults   [][]project.LinkAssessment
+	inspectErr       error
+	inspectErrOnCall int
+	inspectCalls     int
+	result           project.BatchResult
+	results          []project.BatchResult
+	inspectPath      string
+	inspectTarget    agentdir.Directory
+	applyPath        string
+	changes          []project.SelectionChange
+	applyCalls       int
 }
 
 func (f *FakeProjectLinks) Inspect(_ context.Context, projectPath string, target agentdir.Directory, _ []catalog.Skill) ([]project.LinkAssessment, error) {
+	f.inspectCalls++
 	f.inspectPath = projectPath
 	f.inspectTarget = target
-	return f.assessments, f.inspectErr
+	if f.inspectErrOnCall > 0 && f.inspectCalls == f.inspectErrOnCall {
+		return nil, f.inspectErr
+	}
+	if f.inspectErr != nil && f.inspectErrOnCall == 0 {
+		return nil, f.inspectErr
+	}
+	if f.inspectCalls <= len(f.inspectResults) {
+		return f.inspectResults[f.inspectCalls-1], nil
+	}
+	return f.assessments, nil
 }
 
 func (f *FakeProjectLinks) Apply(_ context.Context, projectPath string, changes []project.SelectionChange) project.BatchResult {
@@ -191,6 +204,83 @@ func TestCanceledSelectionUIReturnsStableCancellation(t *testing.T) {
 	_, err := NewCanceledSelectionUI().Choose(context.Background(), nil)
 	if !errors.Is(err, ErrSelectionCanceled) {
 		t.Fatalf("Choose() error = %v, want cancellation", err)
+	}
+}
+
+type FakeReloadableSelectionSession struct {
+	afterReloadSelection project.Selection
+	reloaded             []project.LinkAssessment
+	reloadErr            error
+}
+
+func (f *FakeReloadableSelectionSession) Choose(context.Context, []project.LinkAssessment) (project.Selection, error) {
+	return project.Selection{}, errors.New("Choose called: expected ChooseAndApplyWithReload")
+}
+
+func (f *FakeReloadableSelectionSession) ChooseAndApplyWithReload(
+	ctx context.Context,
+	_ []project.LinkAssessment,
+	apply func(context.Context, project.Selection) (project.BatchResult, error),
+	reload func(context.Context) ([]project.LinkAssessment, error),
+) (project.BatchResult, error) {
+	reloaded, err := reload(ctx)
+	f.reloaded = reloaded
+	f.reloadErr = err
+	if err != nil {
+		return project.BatchResult{}, err
+	}
+	return apply(ctx, f.afterReloadSelection)
+}
+
+func TestManageProjectReloadsAssessmentsBeforeApplyingNewSkill(t *testing.T) {
+	projectPath := t.TempDir()
+	existing := catalog.Skill{Name: "tdd", SourcePath: filepath.Join(t.TempDir(), "tdd")}
+	added := catalog.Skill{Name: "nova", SourcePath: filepath.Join(t.TempDir(), "nova")}
+	initial := []project.LinkAssessment{{Skill: existing, LinkPath: filepath.Join(projectPath, ".agents", "skills", existing.Name), State: project.LinkAbsent}}
+	reloaded := append(append([]project.LinkAssessment(nil), initial...), project.LinkAssessment{
+		Skill: added, LinkPath: filepath.Join(projectPath, ".agents", "skills", added.Name), State: project.LinkAbsent,
+	})
+	links := &FakeProjectLinks{
+		inspectResults: [][]project.LinkAssessment{initial, reloaded},
+		result:         installedBatch(added.Name),
+	}
+	ui := &FakeReloadableSelectionSession{afterReloadSelection: mustSelection(t, added.Name)}
+	useCase := NewManageProject(
+		&FakeConfigStore{loaded: config.CatalogConfig{CatalogPath: "/catalog", SchemaVersion: config.CurrentSchemaVersion}},
+		&FakeCatalogReader{skills: []catalog.Skill{existing, added}}, links, ui,
+	)
+
+	result, err := useCase.Manage(context.Background(), projectPath)
+	if err != nil {
+		t.Fatalf("Manage() error = %v", err)
+	}
+	if len(ui.reloaded) != 2 || links.inspectCalls != 2 || links.applyCalls != 1 {
+		t.Fatalf("reloaded=%d inspectCalls=%d applyCalls=%d, want 2, 2, 1", len(ui.reloaded), links.inspectCalls, links.applyCalls)
+	}
+	if result.Results[0].SkillName != added.Name || result.Results[0].Outcome != project.OutcomeInstalled {
+		t.Fatalf("result = %#v, want nova installed", result.Results)
+	}
+}
+
+func TestManageProjectReturnsReloadFailureFromReloadableSession(t *testing.T) {
+	projectPath := t.TempDir()
+	existing := catalog.Skill{Name: "tdd", SourcePath: filepath.Join(t.TempDir(), "tdd")}
+	initial := []project.LinkAssessment{{Skill: existing, LinkPath: filepath.Join(projectPath, ".agents", "skills", existing.Name), State: project.LinkAbsent}}
+	reloadErr := errors.New("catálogo ilegível")
+	links := &FakeProjectLinks{
+		inspectResults:   [][]project.LinkAssessment{initial},
+		inspectErr:       reloadErr,
+		inspectErrOnCall: 2,
+	}
+	ui := &FakeReloadableSelectionSession{}
+	useCase := NewManageProject(
+		&FakeConfigStore{loaded: config.CatalogConfig{CatalogPath: "/catalog", SchemaVersion: config.CurrentSchemaVersion}},
+		&FakeCatalogReader{skills: []catalog.Skill{existing}}, links, ui,
+	)
+
+	_, err := useCase.Manage(context.Background(), projectPath)
+	if !errors.Is(err, reloadErr) || !errors.Is(ui.reloadErr, reloadErr) {
+		t.Fatalf("Manage() err = %v, ui.reloadErr = %v, want %v", err, ui.reloadErr, reloadErr)
 	}
 }
 

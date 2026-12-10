@@ -34,9 +34,9 @@ func runCLI(store config.JSONStore, projectPath string) int {
 	reader := catalog.NewFilesystemReader()
 	configurator := app.NewCatalogConfigurator(store, reader)
 	links := project.NewFilesystemLinks()
-	selection := tui.NewSelectionUI(os.Stdin, os.Stdout)
-	manager := app.NewManageProject(store, reader, links, selection)
 	add := app.NewCatalogAdder(store, reader, skillssh.ExecFactory{}, projectPath, os.UserHomeDir)
+	selection := tui.NewSelectionUI(os.Stdin, os.Stdout).WithCatalogAdditions(add)
+	manager := app.NewManageProject(store, reader, links, selection)
 	runner := cli.NewRunnerWithProject(configurator, manager, projectPath, version, os.Stdout, os.Stderr).WithCatalogAdd(add, os.Stdin)
 	return runner.Run(context.Background(), os.Args[1:])
 }

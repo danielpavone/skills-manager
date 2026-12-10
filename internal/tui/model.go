@@ -27,19 +27,23 @@ const (
 )
 
 type Model struct {
-	assessments    []project.LinkAssessment
-	selected       map[string]bool
-	list           list.Model
-	styles         viewStyles
-	phase          phase
-	width          int
-	height         int
-	result         project.BatchResult
-	resultErr      error
-	runContext     context.Context
-	apply          func(context.Context, project.Selection) (project.BatchResult, error)
-	quitAfterApply bool
-	hasApplied     bool
+	assessments        []project.LinkAssessment
+	selected           map[string]bool
+	list               list.Model
+	styles             viewStyles
+	phase              phase
+	width              int
+	height             int
+	result             project.BatchResult
+	resultErr          error
+	runContext         context.Context
+	apply              func(context.Context, project.Selection) (project.BatchResult, error)
+	quitAfterApply     bool
+	hasApplied         bool
+	catalogAdditions   CatalogAdditions
+	assessmentReloader AssessmentReloader
+	catalogAdd         catalogAddState
+	listStatus         statusBanner
 }
 
 func NewModel(assessments []project.LinkAssessment) Model {
@@ -80,6 +84,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.resize(size.Width, size.Height)
 		return m, nil
 	}
+	if updated, cmd, handled := m.handleCatalogAddMsg(msg); handled {
+		return updated, cmd
+	}
 	key, ok := msg.(tea.KeyPressMsg)
 	if !ok {
 		return m.updateListMessage(msg)
@@ -99,6 +106,7 @@ func (m Model) updateKey(key tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	if m.phase == phaseSummary && isKey(key, "enter") {
+		m.clearListStatus()
 		m.phase = phaseList
 		return m, nil
 	}
@@ -127,6 +135,8 @@ func (m Model) updateList(key tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case m.list.FilterState() != list.Filtering && isKey(key, "space"):
 		m.toggleCurrent()
 		return m, nil
+	case m.list.FilterState() != list.Filtering && isKey(key, "a"):
+		return m.openCatalogAdd()
 	case m.list.FilterState() != list.Filtering && isKey(key, "enter"):
 		m.phase = phaseConfirm
 		return m, nil
@@ -165,13 +175,14 @@ func (m Model) updateConfirmation(key tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 }
 
 func (m *Model) resize(width, height int) {
-	m.width = maxWidth(width)
-	m.height = maxWidth(height)
-	reservedRows := 9
-	if m.height < 12 {
-		reservedRows = 4
+	if width > 0 {
+		m.width = width
 	}
-	m.list.SetSize(m.width, maxWidth(m.height-reservedRows))
+	if height > 0 {
+		m.height = height
+	}
+	m.list.SetSize(m.width, listHeight(m.height, m.listStatus.text != ""))
+	m.catalogAdd.resize(m.width, m.height)
 }
 
 func (m *Model) toggleCurrent() {
@@ -191,6 +202,9 @@ func (m Model) View() tea.View {
 }
 
 func (m Model) renderContent() string {
+	if m.isCatalogAddPhase() {
+		return m.renderCatalogAdd()
+	}
 	switch m.phase {
 	case phaseConfirm:
 		return m.renderConfirmation()
@@ -213,12 +227,13 @@ func (m Model) renderList() string {
 	if m.list.FilterState() != list.Unfiltered {
 		search = "  " + m.list.FilterInput.View()
 	}
-	help := "  " + m.styles.muted.Render("↑/↓ ou j/k mover • space selecionar • enter revisar • esc/q sair")
+	help := "  " + m.styles.muted.Render("↑/↓ ou j/k mover • space selecionar • a adicionar • enter revisar • esc/q sair")
+	status := renderStatusBanner(m.listStatus, m.styles)
 	if m.height < 12 {
-		return fitViewWidth([]string{title, search, m.list.View(), help}, m.width)
+		return fitViewWidth(compactListLines(title, search, m.list.View(), status, help), m.width)
 	}
 	subtitle := "  " + m.styles.subtitle.Render("Selecione as skills deste projeto")
-	return fitViewWidth([]string{"", title, subtitle, "", search, "", m.list.View(), "", help}, m.width)
+	return fitViewWidth(fullListLines(title, subtitle, search, m.list.View(), status, help), m.width)
 }
 
 func (m Model) renderConfirmation() string {
@@ -322,8 +337,11 @@ func (m Model) finishApplying(result applyResultMsg) (tea.Model, tea.Cmd) {
 }
 
 type SelectionUI struct {
-	input  io.Reader
-	output io.Writer
+	input            io.Reader
+	output           io.Writer
+	catalogAdditions CatalogAdditions
+	windowWidth      int
+	windowHeight     int
 }
 
 func NewSelectionUI(input io.Reader, output io.Writer) SelectionUI {
@@ -348,6 +366,10 @@ func (ui SelectionUI) ChooseAndApply(ctx context.Context, assessments []project.
 	model := NewModel(assessments)
 	model.runContext = ctx
 	model.apply = apply
+	return ui.runSession(ctx, model)
+}
+
+func (ui SelectionUI) runSession(ctx context.Context, model Model) (project.BatchResult, error) {
 	finalModel, err := ui.run(ctx, model)
 	if err != nil {
 		return project.BatchResult{}, err
@@ -362,7 +384,11 @@ func (ui SelectionUI) ChooseAndApply(ctx context.Context, assessments []project.
 }
 
 func (ui SelectionUI) run(ctx context.Context, model Model) (Model, error) {
-	program := tea.NewProgram(model, tea.WithContext(ctx), tea.WithInput(ui.input), tea.WithOutput(ui.output))
+	options := []tea.ProgramOption{tea.WithContext(ctx), tea.WithInput(ui.input), tea.WithOutput(ui.output)}
+	if ui.windowWidth > 0 && ui.windowHeight > 0 {
+		options = append(options, tea.WithWindowSize(ui.windowWidth, ui.windowHeight))
+	}
+	program := tea.NewProgram(model, options...)
 	final, err := program.Run()
 	if err != nil {
 		if errors.Is(err, tea.ErrProgramKilled) && ctx.Err() != nil {

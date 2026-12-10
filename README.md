@@ -98,6 +98,7 @@ Atalhos principais:
 | `/` | pesquisar pelo nome |
 | `↑`/`↓`, `j`/`k` | percorrer a lista |
 | `space` | selecionar ou desmarcar |
+| `a` | adicionar skill do skills.sh ao catálogo |
 | `enter` | aplicar a pesquisa; abrir ou concluir a confirmação; voltar às skills após aplicar |
 | `y` | aplicar alterações |
 | `esc` | cancelar ou limpar a pesquisa; voltar ou cancelar a operação |
