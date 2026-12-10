@@ -65,6 +65,23 @@ destino: .claude/skills
 
 Configurações criadas por versões anteriores, sem um destino salvo, continuam procurando e instalando em `.agents/skills`.
 
+## Adicionando skills ao catálogo com o skills.sh
+
+O comando `add` requer Node.js 22.20 ou superior com `npx` no `PATH`.
+
+```sh
+skills-manager add owner/repo --skill nome-da-skill
+skills-manager add ./minha-fonte --skill primeira segunda
+skills-manager add ./minha-fonte --skill '*'
+skills-manager add owner/repo --list
+```
+
+Caminhos locais relativos partem do diretório onde você executa `skills-manager`, e `~/` aponta para o seu diretório pessoal. A instalação roda com `-y` na raiz do repositório central, onde o skills.sh grava `skills-lock.json`. Escolha os nomes com `--skill` ou use `--skill '*'` para instalar todas as skills da fonte. O resumo lista as skills novas no catálogo. Use a TUI para vinculá-las ao projeto.
+
+Sem `--skill`, `add` lista as skills disponíveis, orienta como instalar e retorna código `2`. Para apenas listar, use `-l` ou `--list`.
+
+O comando recusa `-g`, `--global` e `--all`. O catálogo precisa seguir a estrutura `<raiz>/<.agents|.claude|.devin>/skills`. Se a configuração aponta para uma pasta de catálogo direto, use `skills-manager config set <raiz>` com o `--target` correspondente, quando necessário.
+
 ## Gerenciando as skills do projeto
 
 Na raiz do projeto, execute `skills-manager` para abrir a TUI. A confirmação cria os links no destino configurado; links corretos são preservados, conflitos não são sobrescritos e a remoção exclui somente o vínculo local.

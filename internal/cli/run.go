@@ -21,9 +21,11 @@ const (
 
 type Runner struct {
 	catalog     app.CatalogConfigurator
+	catalogAdd  CatalogAddUseCase
 	project     ProjectUseCase
 	projectPath string
 	version     string
+	input       io.Reader
 	output      io.Writer
 	errorOutput io.Writer
 }
@@ -54,10 +56,15 @@ func (r Runner) Run(ctx context.Context, args []string) int {
 	if len(args) == 0 {
 		return r.runProject(ctx)
 	}
-	if args[0] != "config" {
-		return r.writeUsage(fmt.Sprintf("comando desconhecido %q", args[0]))
+	switch args[0] {
+	case "add":
+		return r.runAdd(ctx, args[1:])
+	case "config":
+		return r.runConfig(ctx, args[1:])
+	default:
+		fmt.Fprintf(r.errorOutput, "skills-manager: comando desconhecido %q\n", args[0])
+		return r.writeUsage(configUsage())
 	}
-	return r.runConfig(ctx, args[1:])
 }
 
 func (r Runner) runProject(ctx context.Context) int {
@@ -143,7 +150,7 @@ func (r Runner) writeConfiguration(configured config.CatalogConfig) {
 }
 
 func configUsage() string {
-	return "uso: skills-manager config set <caminho> [--target .agents|.claude|.devin] | skills-manager config show"
+	return "uso: skills-manager config set <caminho> [--target .agents|.claude|.devin] | skills-manager config show | " + addInvocation
 }
 
 func (r Runner) writeVersion() int {

@@ -10,6 +10,7 @@ import (
 	"github.com/danielpavone/skills-manager/internal/cli"
 	"github.com/danielpavone/skills-manager/internal/config"
 	"github.com/danielpavone/skills-manager/internal/project"
+	"github.com/danielpavone/skills-manager/internal/skillssh"
 	"github.com/danielpavone/skills-manager/internal/tui"
 )
 
@@ -21,16 +22,21 @@ func main() {
 		fmt.Fprintf(os.Stderr, "skills-manager: %s\n", err)
 		os.Exit(cli.FailureExitCode)
 	}
-	reader := catalog.NewFilesystemReader()
-	configurator := app.NewCatalogConfigurator(store, reader)
-	links := project.NewFilesystemLinks()
-	selection := tui.NewSelectionUI(os.Stdin, os.Stdout)
-	manager := app.NewManageProject(store, reader, links, selection)
 	projectPath, err := os.Getwd()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "skills-manager: não foi possível localizar o projeto atual: %s\n", err)
 		os.Exit(cli.FailureExitCode)
 	}
-	runner := cli.NewRunnerWithProject(configurator, manager, projectPath, version, os.Stdout, os.Stderr)
-	os.Exit(runner.Run(context.Background(), os.Args[1:]))
+	os.Exit(runCLI(store, projectPath))
+}
+
+func runCLI(store config.JSONStore, projectPath string) int {
+	reader := catalog.NewFilesystemReader()
+	configurator := app.NewCatalogConfigurator(store, reader)
+	links := project.NewFilesystemLinks()
+	selection := tui.NewSelectionUI(os.Stdin, os.Stdout)
+	manager := app.NewManageProject(store, reader, links, selection)
+	add := app.NewCatalogAdder(store, reader, skillssh.ExecFactory{}, projectPath, os.UserHomeDir)
+	runner := cli.NewRunnerWithProject(configurator, manager, projectPath, version, os.Stdout, os.Stderr).WithCatalogAdd(add, os.Stdin)
+	return runner.Run(context.Background(), os.Args[1:])
 }
