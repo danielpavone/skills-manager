@@ -275,8 +275,8 @@ func (m Model) updateSourceListMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (m Model) startCatalogInstall() (tea.Model, tea.Cmd) {
 	names := m.catalogAdd.selectedSkillNames()
-	if len(names) == 0 {
-		m.catalogAdd.status = statusBanner{text: "selecione ao menos uma skill com space antes de instalar", tone: statusWarning}
+	if message := validateSelectedSourceSkills(names); message != "" {
+		m.catalogAdd.status = statusBanner{text: message, tone: statusWarning}
 		m.catalogAdd.resize(m.width, m.height)
 		return m, nil
 	}

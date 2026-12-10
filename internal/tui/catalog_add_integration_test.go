@@ -97,15 +97,7 @@ type sessionStep struct {
 }
 
 func TestSelectionUIWithCatalogAdditionsRunsAddAndReloadsSession(t *testing.T) {
-	projectPath, existing := testProjectAndSkill(t, "existente")
-	catalogPath := filepath.Dir(existing.SourcePath)
-	addedPath := filepath.Join(catalogPath, "nova")
-	command := newFakeSkillWriterCommand(addedPath, "nova")
-	additions := &FakeCatalogAdditions{
-		sourceSkills: []app.SourceSkill{{Name: "nova", CatalogName: "nova", Description: "Nova skill"}},
-		prepared:     app.PreparedCatalogAdd{Command: command},
-		finishResult: app.CatalogAddResult{CatalogPath: catalogPath, AddedSkillNames: []string{"nova"}},
-	}
+	projectPath, catalogPath, addedPath, command, additions := newCatalogAddSessionFixture(t)
 	steps := []sessionStep{
 		{waitFor: "existente", send: "a"},
 		{waitFor: "Fonte do skills.sh", send: "owner/repo\r"},
@@ -116,27 +108,11 @@ func TestSelectionUIWithCatalogAdditionsRunsAddAndReloadsSession(t *testing.T) {
 	if !errors.Is(err, app.ErrSelectionCanceled) {
 		t.Fatalf("Manage() error = %v, want ErrSelectionCanceled\nrendered=%q", err, rendered)
 	}
-	if command.runs != 1 || command.runErr != nil || additions.finishCalls != 1 || additions.finishRunErr != nil {
-		t.Fatalf("runs=%d runErr=%v finishCalls=%d finishRunErr=%v", command.runs, command.runErr, additions.finishCalls, additions.finishRunErr)
-	}
-	if _, statErr := os.Stat(filepath.Join(addedPath, "SKILL.md")); statErr != nil {
-		t.Fatalf("catalog manifest stat err = %v, want SKILL.md created in catalog", statErr)
-	}
-	if _, statErr := os.Stat(filepath.Join(projectPath, ".agents", "skills", "nova")); !os.IsNotExist(statErr) {
-		t.Fatalf("project link stat err = %v, want not linked automatically", statErr)
-	}
+	assertCatalogAddExecutedWithoutProjectLink(t, projectPath, addedPath, command, additions)
 }
 
 func TestSelectionUIWithCatalogAdditionsAllowsLinkingAddedSkillInSameSession(t *testing.T) {
-	projectPath, existing := testProjectAndSkill(t, "existente")
-	catalogPath := filepath.Dir(existing.SourcePath)
-	addedPath := filepath.Join(catalogPath, "nova")
-	command := newFakeSkillWriterCommand(addedPath, "nova")
-	additions := &FakeCatalogAdditions{
-		sourceSkills: []app.SourceSkill{{Name: "nova", CatalogName: "nova", Description: "Nova skill"}},
-		prepared:     app.PreparedCatalogAdd{Command: command},
-		finishResult: app.CatalogAddResult{CatalogPath: catalogPath, AddedSkillNames: []string{"nova"}},
-	}
+	projectPath, catalogPath, addedPath, _, additions := newCatalogAddSessionFixture(t)
 	steps := []sessionStep{
 		{waitFor: "existente", send: "a"},
 		{waitFor: "Fonte do skills.sh", send: "owner/repo\r"},
@@ -148,6 +124,38 @@ func TestSelectionUIWithCatalogAdditionsAllowsLinkingAddedSkillInSameSession(t *
 	if err != nil {
 		t.Fatalf("Manage() error = %v\nrendered=%q", err, rendered)
 	}
+	assertSkillManifestAndProjectLink(t, projectPath, addedPath, result)
+}
+
+func newCatalogAddSessionFixture(t *testing.T) (string, string, string, *FakeSkillWriterCommand, *FakeCatalogAdditions) {
+	t.Helper()
+	projectPath, existing := testProjectAndSkill(t, "existente")
+	catalogPath := filepath.Dir(existing.SourcePath)
+	addedPath := filepath.Join(catalogPath, "nova")
+	command := newFakeSkillWriterCommand(addedPath, "nova")
+	additions := &FakeCatalogAdditions{
+		sourceSkills: []app.SourceSkill{{Name: "nova", CatalogName: "nova", Description: "Nova skill"}},
+		prepared:     app.PreparedCatalogAdd{Command: command},
+		finishResult: app.CatalogAddResult{CatalogPath: catalogPath, AddedSkillNames: []string{"nova"}},
+	}
+	return projectPath, catalogPath, addedPath, command, additions
+}
+
+func assertCatalogAddExecutedWithoutProjectLink(t *testing.T, projectPath, addedPath string, command *FakeSkillWriterCommand, additions *FakeCatalogAdditions) {
+	t.Helper()
+	if command.runs != 1 || command.runErr != nil || additions.finishCalls != 1 || additions.finishRunErr != nil {
+		t.Fatalf("runs=%d runErr=%v finishCalls=%d finishRunErr=%v", command.runs, command.runErr, additions.finishCalls, additions.finishRunErr)
+	}
+	if _, statErr := os.Stat(filepath.Join(addedPath, "SKILL.md")); statErr != nil {
+		t.Fatalf("catalog manifest stat err = %v, want SKILL.md created in catalog", statErr)
+	}
+	if _, statErr := os.Stat(filepath.Join(projectPath, ".agents", "skills", "nova")); !os.IsNotExist(statErr) {
+		t.Fatalf("project link stat err = %v, want not linked automatically", statErr)
+	}
+}
+
+func assertSkillManifestAndProjectLink(t *testing.T, projectPath, addedPath string, result project.BatchResult) {
+	t.Helper()
 	if _, statErr := os.Stat(filepath.Join(addedPath, "SKILL.md")); statErr != nil {
 		t.Fatalf("catalog manifest stat err = %v, want SKILL.md created in catalog", statErr)
 	}

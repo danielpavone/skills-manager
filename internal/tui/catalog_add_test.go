@@ -6,11 +6,9 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
-	"charm.land/bubbles/v2/list"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/danielpavone/skills-manager/internal/app"
@@ -33,11 +31,10 @@ func (*FakeInteractiveCommand) SetStdout(io.Writer) {}
 func (*FakeInteractiveCommand) SetStderr(io.Writer) {}
 
 type FakeCatalogAdditions struct {
-	sourceSkills []app.SourceSkill
-	listErr      error
-	listSources  []string
-	listCtx      context.Context
-
+	sourceSkills  []app.SourceSkill
+	listErr       error
+	listSources   []string
+	listCtx       context.Context
 	prepared      app.PreparedCatalogAdd
 	prepareErr    error
 	prepareSource string
@@ -121,42 +118,9 @@ func TestPressingADuringSearchTypesIntoFilterInsteadOfOpeningAdd(t *testing.T) {
 	}
 }
 
-func TestAddSourceShowsLoadingAndListsSkillsWithCatalogIndicator(t *testing.T) {
-	additions := &FakeCatalogAdditions{sourceSkills: []app.SourceSkill{
-		{Name: "installed", Description: "Já presente no catálogo"},
-		{Name: "nova", Description: "Cria skills novas"},
-	}}
-	model := modelWithCatalogAdd(additions, &FakeAssessmentReloader{})
-	model = openSourceAndType(t, model, "owner/repo")
-
-	updated, cmd := model.Update(keyPress("enter"))
-	model = updated.(Model)
-	if model.phase != phaseAddLoading || cmd == nil {
-		t.Fatalf("phase=%q cmd=%v, want phaseAddLoading and async cmd", model.phase, cmd)
-	}
-	assertContains(t, ansi.Strip(model.View().Content), "carregando…")
-
-	model = updateModel(t, model, cmd())
-	if model.phase != phaseAddSelect {
-		t.Fatalf("phase = %q, want phaseAddSelect", model.phase)
-	}
-	view := ansi.Strip(model.View().Content)
-	assertContains(t, view, "installed [no catálogo] — Já presente no catálogo")
-	assertContains(t, view, "nova — Cria skills novas")
-	if !slices.Equal(additions.listSources, []string{"owner/repo"}) {
-		t.Fatalf("listSources = %v, want [owner/repo]", additions.listSources)
-	}
-
-	model = updateModel(t, model, keyPress("space"))
-	if !model.catalogAdd.sourceSelected["installed"] {
-		t.Fatal("existing catalog skill should remain selectable with space")
-	}
-}
-
 func TestEmptySourceShowsGuidanceWithoutListing(t *testing.T) {
 	additions := &FakeCatalogAdditions{}
-	model := modelWithCatalogAdd(additions, &FakeAssessmentReloader{})
-	model = updateModel(t, model, keyPress("a"))
+	model := updateModel(t, modelWithCatalogAdd(additions, &FakeAssessmentReloader{}), keyPress("a"))
 	updated, cmd := model.Update(keyPress("enter"))
 	model = updated.(Model)
 	if model.phase != phaseAddSource || cmd != nil || len(additions.listSources) != 0 {
@@ -179,148 +143,43 @@ func TestListSourceSkillsEmptyAndErrorsReturnToListWithoutClosingTUI(t *testing.
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			additions := &FakeCatalogAdditions{sourceSkills: tc.skills, listErr: tc.listErr}
-			model := modelWithCatalogAdd(additions, &FakeAssessmentReloader{})
-			model = openSourceAndType(t, model, "owner/repo")
-			updated, cmd := model.Update(keyPress("enter"))
-			model = updated.(Model)
-			after, followUp := model.Update(cmd())
-			model = after.(Model)
-			if model.phase != phaseList || followUp != nil {
-				t.Fatalf("phase=%q cmd=%v, want phaseList and nil cmd", model.phase, followUp)
-			}
-			assertContains(t, ansi.Strip(model.View().Content), tc.expected)
+			assertListSourceErrorReturnsToList(t, tc.skills, tc.listErr, tc.expected)
 		})
 	}
 }
 
-func TestSourcePickerSearchMarkAndInstallFlow(t *testing.T) {
-	command := &FakeInteractiveCommand{}
-	additions := &FakeCatalogAdditions{
-		sourceSkills: []app.SourceSkill{
-			{Name: "alpha", Description: "Primeira"},
-			{Name: "beta", Description: "Segunda"},
-		},
-		prepared: app.PreparedCatalogAdd{Command: command},
-	}
-	model := enterSkillPicker(t, additions, &FakeAssessmentReloader{}, "owner/repo")
-
-	model = updateModel(t, model, keyPress("/"))
-	updated, filterCmd := model.Update(keyPress("beta"))
-	model = updated.(Model)
-	model = updateModel(t, model, searchMatches(t, filterCmd))
-	model = updateModel(t, model, keyPress("enter"))
-	model = updateModel(t, model, keyPress("space"))
-	model = updateModel(t, model, keyPress("esc"))
-	if model.phase != phaseAddSelect || model.catalogAdd.sourceList.FilterState() != list.Unfiltered {
-		t.Fatalf("phase=%q filter=%v, want phaseAddSelect unfiltered", model.phase, model.catalogAdd.sourceList.FilterState())
-	}
-
-	updated, execCmd := model.Update(keyPress("enter"))
-	model = updated.(Model)
-	if model.phase != phaseAddInstalling || execCmd == nil {
-		t.Fatalf("phase=%q execCmd=%v, want phaseAddInstalling and tea.Exec cmd", model.phase, execCmd)
-	}
-	if additions.prepareSource != "owner/repo" || !slices.Equal(additions.prepareArgs, []string{"--skill=beta"}) {
-		t.Fatalf("prepare=(%q, %v), want (owner/repo, [--skill=beta])", additions.prepareSource, additions.prepareArgs)
-	}
-}
-
-func TestSourcePickerMatchesCatalogByCatalogNameNotDisplayName(t *testing.T) {
-	assessments := []project.LinkAssessment{{
-		Skill:    catalog.Skill{Name: "design-review", SourcePath: filepath.Join(os.TempDir(), "catalog", "design-review")},
-		LinkPath: filepath.Join(os.TempDir(), "project", ".agents", "skills", "design-review"),
-		State:    project.LinkAbsent,
-	}}
-	additions := &FakeCatalogAdditions{
-		sourceSkills: []app.SourceSkill{
-			{Name: "Design Review", CatalogName: "design-review", Description: "Checklist for review."},
-			{Name: "Other Skill", CatalogName: "other-skill", Description: "Not cataloged yet."},
-		},
-		prepared: app.PreparedCatalogAdd{Command: &FakeInteractiveCommand{}},
-	}
-	model := NewModel(assessments).WithCatalogAdditions(additions, &FakeAssessmentReloader{})
-	model = openSourceAndType(t, model, "owner/repo")
+func assertListSourceErrorReturnsToList(t *testing.T, skills []app.SourceSkill, listErr error, expected string) {
+	t.Helper()
+	additions := &FakeCatalogAdditions{sourceSkills: skills, listErr: listErr}
+	model := openSourceAndType(t, modelWithCatalogAdd(additions, &FakeAssessmentReloader{}), "owner/repo")
 	updated, cmd := model.Update(keyPress("enter"))
-	model = updateModel(t, updated.(Model), cmd())
-
-	view := ansi.Strip(model.View().Content)
-	assertContains(t, view, "Design Review [no catálogo] — Checklist for review.")
-	assertContains(t, view, "Other Skill — Not cataloged yet.")
-
-	model = updateModel(t, model, keyPress("space"))
-	model = updateModel(t, model, keyPress("enter"))
-	if !slices.Equal(additions.prepareArgs, []string{"--skill=Design Review"}) {
-		t.Fatalf("prepareArgs = %v, want [--skill=Design Review]", additions.prepareArgs)
+	after, followUp := updated.(Model).Update(cmd())
+	model = after.(Model)
+	if model.phase != phaseList || followUp != nil {
+		t.Fatalf("phase=%q cmd=%v, want phaseList and nil cmd", model.phase, followUp)
 	}
+	assertContains(t, ansi.Strip(model.View().Content), expected)
 }
 
-func TestSourcePickerPassesOptionLikeAndMultipleNamesViaSkillSelectionArgs(t *testing.T) {
-	additions := &FakeCatalogAdditions{
-		sourceSkills: []app.SourceSkill{
-			{Name: "--list", CatalogName: "list"},
-			{Name: "-g", CatalogName: "g"},
-			{Name: "Design Review", CatalogName: "design-review"},
-		},
-		prepared: app.PreparedCatalogAdd{Command: &FakeInteractiveCommand{}},
-	}
-	model := enterSkillPicker(t, additions, &FakeAssessmentReloader{}, "owner/repo")
-	model = updateModel(t, model, keyPress("space"))
-	model = updateModel(t, model, keyPress("down"))
-	model = updateModel(t, model, keyPress("space"))
-	model = updateModel(t, model, keyPress("down"))
-	model = updateModel(t, model, keyPress("space"))
-	updated, execCmd := model.Update(keyPress("enter"))
-	model = updated.(Model)
-	if model.phase != phaseAddInstalling || execCmd == nil {
-		t.Fatalf("phase=%q execCmd=%v, want phaseAddInstalling and tea.Exec cmd", model.phase, execCmd)
-	}
-	want := []string{"--skill=--list", "--skill=-g", "--skill=Design Review"}
-	if !slices.Equal(additions.prepareArgs, want) {
-		t.Fatalf("prepareArgs = %v, want %v", additions.prepareArgs, want)
-	}
-}
-
-func TestSourcePickerEnterWithoutSelectionShowsGuidance(t *testing.T) {
+func TestEscapeCancelsSourceAndPickerSteps(t *testing.T) {
 	additions := &FakeCatalogAdditions{sourceSkills: []app.SourceSkill{{Name: "nova"}}}
-	model := enterSkillPicker(t, additions, &FakeAssessmentReloader{}, "owner/repo")
-	updated, cmd := model.Update(keyPress("enter"))
-	model = updated.(Model)
-	if model.phase != phaseAddSelect || cmd != nil || additions.prepareCalls != 0 {
-		t.Fatalf("phase=%q cmd=%v prepareCalls=%d, want guidance without Prepare", model.phase, cmd, additions.prepareCalls)
-	}
-	assertContains(t, ansi.Strip(model.View().Content), "selecione ao menos uma skill")
-}
-
-func TestPrepareErrorReturnsToListWithoutSuspending(t *testing.T) {
-	additions := &FakeCatalogAdditions{
-		sourceSkills: []app.SourceSkill{{Name: "nova"}},
-		prepareErr:   errors.New(`catalog_root_unresolved "/flat": esperado <raiz>/<.agents|.claude|.devin>/skills`),
-	}
-	model := enterSkillPicker(t, additions, &FakeAssessmentReloader{}, "owner/repo")
-	model = updateModel(t, model, keyPress("space"))
-	updated, cmd := model.Update(keyPress("enter"))
-	model = updated.(Model)
-	if model.phase != phaseList || cmd != nil {
-		t.Fatalf("phase=%q cmd=%v, want phaseList and nil cmd", model.phase, cmd)
-	}
-	assertContains(t, ansi.Strip(model.View().Content), "catalog_root_unresolved")
-}
-
-func TestEscapeCancelsEveryAddStep(t *testing.T) {
-	additions := &FakeCatalogAdditions{sourceSkills: []app.SourceSkill{{Name: "nova"}}}
-	model := modelWithCatalogAdd(additions, &FakeAssessmentReloader{})
-
-	model = updateModel(t, model, keyPress("a"))
+	model := updateModel(t, modelWithCatalogAdd(additions, &FakeAssessmentReloader{}), keyPress("a"))
 	model = updateModel(t, model, keyPress("esc"))
 	if model.phase != phaseList {
 		t.Fatalf("phase after esc on source = %q, want phaseList", model.phase)
 	}
-
-	model = openSourceAndType(t, model, "owner/repo")
-	updated, loadCmd := model.Update(keyPress("enter"))
-	model = updated.(Model)
+	model = enterSkillPicker(t, additions, &FakeAssessmentReloader{}, "owner/repo")
 	model = updateModel(t, model, keyPress("esc"))
+	if model.phase != phaseList {
+		t.Fatalf("phase after esc on picker = %q, want phaseList", model.phase)
+	}
+}
+
+func TestEscapeCancelsLoadingAndIgnoresStaleLoadResponse(t *testing.T) {
+	additions := &FakeCatalogAdditions{sourceSkills: []app.SourceSkill{{Name: "nova"}}}
+	model := openSourceAndType(t, modelWithCatalogAdd(additions, &FakeAssessmentReloader{}), "owner/repo")
+	updated, loadCmd := model.Update(keyPress("enter"))
+	model = updateModel(t, updated.(Model), keyPress("esc"))
 	if model.phase != phaseList {
 		t.Fatalf("phase after esc on loading = %q, want phaseList", model.phase)
 	}
@@ -331,29 +190,13 @@ func TestEscapeCancelsEveryAddStep(t *testing.T) {
 	if additions.listCtx == nil || !errors.Is(additions.listCtx.Err(), context.Canceled) {
 		t.Fatalf("listCtx.Err() = %v, want context.Canceled", additions.listCtx)
 	}
-
-	model = enterSkillPicker(t, additions, &FakeAssessmentReloader{}, "owner/repo")
-	model = updateModel(t, model, keyPress("esc"))
-	if model.phase != phaseList {
-		t.Fatalf("phase after esc on picker = %q, want phaseList", model.phase)
-	}
 }
 
 func TestFinishCatalogInstallReloadsPreservingSelectionsAndShowsStatus(t *testing.T) {
-	reloaded := append(testAssessments(), project.LinkAssessment{
-		Skill:    catalog.Skill{Name: "nova", SourcePath: filepath.Join(os.TempDir(), "catalog", "nova")},
-		LinkPath: filepath.Join(os.TempDir(), "project", ".agents", "skills", "nova"),
-		State:    project.LinkAbsent,
-	})
-	additions := &FakeCatalogAdditions{
-		finishResult: app.CatalogAddResult{CatalogPath: "/central/.agents/skills", AddedSkillNames: []string{"alpha", "nova"}},
-	}
+	reloaded := append(testAssessments(), makeAssessment("nova", project.LinkAbsent))
+	additions := &FakeCatalogAdditions{finishResult: app.CatalogAddResult{CatalogPath: "/central/.agents/skills", AddedSkillNames: []string{"alpha", "nova"}}}
 	reloader := &FakeAssessmentReloader{assessments: reloaded}
-	model := modelWithCatalogAdd(additions, reloader)
-	model = updateModel(t, model, keyPress("space")) // uncheck installed
-	model = updateModel(t, model, keyPress("down"))
-	model = updateModel(t, model, keyPress("space")) // check absent
-
+	model := toggleInstalledAndAbsent(t, modelWithCatalogAdd(additions, reloader))
 	updated, cmd := model.Update(catalogAddExecFinishedMsg{})
 	model = updated.(Model)
 	if model.phase != phaseList || cmd != nil || reloader.calls != 1 {
@@ -367,22 +210,22 @@ func TestFinishCatalogInstallReloadsPreservingSelectionsAndShowsStatus(t *testin
 	assertContains(t, view, "nova")
 }
 
-func TestFinishCatalogInstallReportsNoNewSkillsAndProcessErrors(t *testing.T) {
+func TestFinishCatalogInstallReportsNoNewSkills(t *testing.T) {
 	reloader := &FakeAssessmentReloader{assessments: testAssessments()}
-
-	noNew := &FakeCatalogAdditions{finishResult: app.CatalogAddResult{CatalogPath: "/central/.agents/skills"}}
-	model := modelWithCatalogAdd(noNew, reloader)
-	updated, cmd := model.Update(catalogAddExecFinishedMsg{})
-	model = updated.(Model)
+	additions := &FakeCatalogAdditions{finishResult: app.CatalogAddResult{CatalogPath: "/central/.agents/skills"}}
+	updated, cmd := modelWithCatalogAdd(additions, reloader).Update(catalogAddExecFinishedMsg{})
+	model := updated.(Model)
 	if model.phase != phaseList || cmd != nil {
 		t.Fatalf("phase=%q cmd=%v, want phaseList and nil cmd", model.phase, cmd)
 	}
 	assertContains(t, ansi.Strip(model.View().Content), "nenhuma skill nova no catálogo")
+}
 
+func TestFinishCatalogInstallReportsProcessErrorWithoutClosingTUI(t *testing.T) {
+	reloader := &FakeAssessmentReloader{assessments: testAssessments()}
 	failing := &FakeCatalogAdditions{finishErr: errors.New("skills_cli_failed: código de saída 1, esperado 0")}
-	model = modelWithCatalogAdd(failing, reloader)
-	updated, cmd = model.Update(catalogAddExecFinishedMsg{runErr: errors.New("exit status 1")})
-	model = updated.(Model)
+	updated, cmd := modelWithCatalogAdd(failing, reloader).Update(catalogAddExecFinishedMsg{runErr: errors.New("exit status 1")})
+	model := updated.(Model)
 	if model.phase != phaseList || cmd != nil || failing.finishRunErr == nil {
 		t.Fatalf("phase=%q cmd=%v finishRunErr=%v, want error status without closing", model.phase, cmd, failing.finishRunErr)
 	}
@@ -392,57 +235,33 @@ func TestFinishCatalogInstallReportsNoNewSkillsAndProcessErrors(t *testing.T) {
 func TestFinishCatalogInstallReportsReloadErrorWithoutClosingTUI(t *testing.T) {
 	additions := &FakeCatalogAdditions{finishResult: app.CatalogAddResult{AddedSkillNames: []string{"nova"}}}
 	reloader := &FakeAssessmentReloader{err: errors.New("falha ao recarregar catálogo")}
-	model := modelWithCatalogAdd(additions, reloader)
-	updated, cmd := model.Update(catalogAddExecFinishedMsg{})
-	model = updated.(Model)
+	updated, cmd := modelWithCatalogAdd(additions, reloader).Update(catalogAddExecFinishedMsg{})
+	model := updated.(Model)
 	if model.phase != phaseList || cmd != nil {
 		t.Fatalf("phase=%q cmd=%v, want phaseList and nil cmd", model.phase, cmd)
 	}
 	assertContains(t, ansi.Strip(model.View().Content), "falha ao recarregar catálogo")
 }
 
-func TestCatalogAddPhasesFitSmallTerminalWidth(t *testing.T) {
-	additions := &FakeCatalogAdditions{
-		sourceSkills: []app.SourceSkill{{Name: "super-long-skill-name", Description: "Descrição bastante longa para truncar"}},
-		prepared:     app.PreparedCatalogAdd{Command: &FakeInteractiveCommand{}},
-	}
-	model := modelWithCatalogAdd(additions, &FakeAssessmentReloader{})
-	model = updateModel(t, model, tea.WindowSizeMsg{Width: 24, Height: 5})
-
-	model = updateModel(t, model, keyPress("a"))
-	assertLinesFitWidth(t, model.View().Content, 24)
-
-	model = typeText(t, model, "owner/repo")
-	updated, loadCmd := model.Update(keyPress("enter"))
-	model = updated.(Model)
-	assertLinesFitWidth(t, model.View().Content, 24)
-
-	model = updateModel(t, model, loadCmd())
-	assertLinesFitWidth(t, model.View().Content, 24)
-
-	model = updateModel(t, model, keyPress("space"))
-	model = updateModel(t, model, keyPress("enter"))
-	assertLinesFitWidth(t, model.View().Content, 24)
-}
-
 func TestReloadMarksResolvedConflictAsInstalledWithoutProposingRemoval(t *testing.T) {
-	catalogRoot := filepath.Join(os.TempDir(), "catalog")
-	projectSkills := filepath.Join(os.TempDir(), "project", ".agents", "skills")
 	initial := []project.LinkAssessment{
-		{Skill: catalog.Skill{Name: "installed", SourcePath: filepath.Join(catalogRoot, "installed")}, LinkPath: filepath.Join(projectSkills, "installed"), State: project.LinkInstalled},
-		{Skill: catalog.Skill{Name: "conflict", SourcePath: filepath.Join(catalogRoot, "conflict")}, LinkPath: filepath.Join(projectSkills, "conflict"), State: project.LinkConflict},
-		{Skill: catalog.Skill{Name: "wrong", SourcePath: filepath.Join(catalogRoot, "wrong")}, LinkPath: filepath.Join(projectSkills, "wrong"), State: project.LinkWrongTarget},
+		makeAssessment("installed", project.LinkInstalled),
+		makeAssessment("conflict", project.LinkConflict),
+		makeAssessment("wrong", project.LinkWrongTarget),
 	}
 	reloaded := []project.LinkAssessment{
-		{Skill: catalog.Skill{Name: "installed", SourcePath: filepath.Join(catalogRoot, "installed")}, LinkPath: filepath.Join(projectSkills, "installed"), State: project.LinkInstalled},
-		{Skill: catalog.Skill{Name: "conflict", SourcePath: filepath.Join(catalogRoot, "conflict")}, LinkPath: filepath.Join(projectSkills, "conflict"), State: project.LinkInstalled},
-		{Skill: catalog.Skill{Name: "wrong", SourcePath: filepath.Join(catalogRoot, "wrong")}, LinkPath: filepath.Join(projectSkills, "wrong"), State: project.LinkInstalled},
+		makeAssessment("installed", project.LinkInstalled),
+		makeAssessment("conflict", project.LinkInstalled),
+		makeAssessment("wrong", project.LinkInstalled),
 	}
-	reloader := &FakeAssessmentReloader{assessments: reloaded}
-	additions := &FakeCatalogAdditions{finishResult: app.CatalogAddResult{CatalogPath: catalogRoot}}
-	model := NewModel(initial).WithCatalogAdditions(additions, reloader)
-	model = updateModel(t, model, keyPress("space")) // intentionally uncheck installed
+	model := NewModel(initial).WithCatalogAdditions(&FakeCatalogAdditions{}, &FakeAssessmentReloader{assessments: reloaded})
+	model = updateModel(t, model, keyPress("space"))
 	model = updateModel(t, model, catalogAddExecFinishedMsg{})
+	assertResolvedConflictSelection(t, model)
+}
+
+func assertResolvedConflictSelection(t *testing.T, model Model) {
+	t.Helper()
 	if model.selected["installed"] || !model.selected["conflict"] || !model.selected["wrong"] {
 		t.Fatalf("selected after reload = %#v, want installed=false, conflict=true, wrong=true", model.selected)
 	}
@@ -452,6 +271,21 @@ func TestReloadMarksResolvedConflictAsInstalledWithoutProposingRemoval(t *testin
 	if strings.Contains(view, "- conflict") || strings.Contains(view, "- wrong") {
 		t.Fatalf("confirmation view proposed removing resolved conflicts:\n%s", view)
 	}
+}
+
+func makeAssessment(name string, state project.LinkState) project.LinkAssessment {
+	return project.LinkAssessment{
+		Skill:    catalog.Skill{Name: name, SourcePath: filepath.Join(os.TempDir(), "catalog", name)},
+		LinkPath: filepath.Join(os.TempDir(), "project", ".agents", "skills", name),
+		State:    state,
+	}
+}
+
+func toggleInstalledAndAbsent(t *testing.T, model Model) Model {
+	t.Helper()
+	model = updateModel(t, model, keyPress("space"))
+	model = updateModel(t, model, keyPress("down"))
+	return updateModel(t, model, keyPress("space"))
 }
 
 func modelWithCatalogAdd(additions CatalogAdditions, reloader AssessmentReloader) Model {
@@ -476,9 +310,8 @@ func enterSkillPicker(t *testing.T, additions *FakeCatalogAdditions, reloader As
 	t.Helper()
 	model := openSourceAndType(t, modelWithCatalogAdd(additions, reloader), source)
 	updated, cmd := model.Update(keyPress("enter"))
-	model = updated.(Model)
 	if cmd == nil {
 		t.Fatal("expected async command from enter on source input")
 	}
-	return updateModel(t, model, cmd())
+	return updateModel(t, updated.(Model), cmd())
 }

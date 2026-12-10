@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"slices"
 
 	"charm.land/bubbles/v2/list"
 	"charm.land/bubbles/v2/textinput"
@@ -164,4 +165,14 @@ func pruneUserChoices(assessments []project.LinkAssessment, userChoices map[stri
 		}
 	}
 	return retained
+}
+
+func validateSelectedSourceSkills(names []string) string {
+	if len(names) == 0 {
+		return "selecione ao menos uma skill com space antes de instalar"
+	}
+	if slices.Contains(names, "*") {
+		return `skill "*": skills.sh trata "*" como todas; esperado nome diferente`
+	}
+	return ""
 }
