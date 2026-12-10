@@ -43,14 +43,18 @@ func TestCatalogAdderListSourceSkillsCapturesListAtCentralRoot(t *testing.T) {
 func TestCatalogAdderFormalListRunsWithoutReadingCatalog(t *testing.T) {
 	path := agentdir.SkillsPath(t.TempDir(), agentdir.Agents)
 	adder := NewCatalogAdder(catalogAddStore(path), nil, &FakeSkillsCommandFactory{}, "", nil)
-	for _, extras := range [][]string{nil, {"-l"}} {
+	for _, mode := range []skillssh.AddMode{skillssh.AddListForSelection, skillssh.AddList} {
+		extras := []string{"--skill="}
+		if mode == skillssh.AddList {
+			extras = append(extras, "--list")
+		}
 		prepared, err := adder.Prepare(t.Context(), "owner/repo", extras)
 		if err != nil {
 			t.Fatal(err)
 		}
 		result, err := adder.Finish(t.Context(), prepared, nil)
-		if err != nil || result.Mode == skillssh.AddInstall || len(result.AddedSkillNames) != 0 {
-			t.Fatalf("Finish = %+v, %v; want list result", result, err)
+		if err != nil || result.Mode != mode || len(result.AddedSkillNames) != 0 {
+			t.Fatalf("Finish = %+v, %v; want mode %v without a catalog summary", result, err, mode)
 		}
 	}
 }

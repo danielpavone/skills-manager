@@ -18,7 +18,7 @@ import (
 
 const pipeHoldingNpx FakeNpxExecutable = `/bin/sleep 30 &
 printf '%s %s\n' "$$" "$!"
-if [ "$SKILLS_TEST_WAIT_FOR_DESCENDANT" = yes ]; then wait; fi`
+if [ "$SKILLS_TEST_PARENT_EXIT" = wait ]; then wait; else exit "$SKILLS_TEST_PARENT_EXIT"; fi`
 
 type sourceListPIDOutput struct {
 	buffer bytes.Buffer
@@ -46,14 +46,35 @@ func checkCapturedListCancellation(t *testing.T, parentWaits bool) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	command, output := startPipeHoldingList(t, ctx, parentWaits)
-	finished := make(chan error, 1)
-	go func() { finished <- command.Run() }()
-	parent, descendant := awaitSourceChildPIDs(t, output)
-	assertLivePipeHolder(t, parent, descendant, parentWaits)
+	parentExit := map[bool]string{true: "wait", false: "0"}[parentWaits]
+	descendant, finished := runPipeHoldingList(t, ctx, parentExit)
 	cancel()
 	assertCanceledSourceList(t, finished)
 	assertSourceProcessStopped(t, descendant)
+}
+
+func TestCapturedListCleansDescendantAfterExitError(t *testing.T) {
+	descendant, finished := runPipeHoldingList(t, t.Context(), "7")
+	select {
+	case err := <-finished:
+		var exited *exec.ExitError
+		if !errors.As(err, &exited) || exited.ExitCode() != 7 {
+			t.Fatalf("Run = %v, want ExitError with code 7", err)
+		}
+	case <-time.After(4 * time.Second):
+		t.Fatal("captured list did not return after its parent exited with code 7")
+	}
+	assertSourceProcessStopped(t, descendant)
+}
+
+func runPipeHoldingList(t *testing.T, ctx context.Context, parentExit string) (int, <-chan error) {
+	t.Helper()
+	command, output := startPipeHoldingList(t, ctx, parentExit)
+	finished := make(chan error, 1)
+	go func() { finished <- command.Run() }()
+	parent, descendant := awaitSourceChildPIDs(t, output)
+	assertLivePipeHolder(t, parent, descendant, parentExit == "wait")
+	return descendant, finished
 }
 
 func assertLivePipeHolder(t *testing.T, parent, descendant int, parentWaits bool) {
@@ -71,10 +92,10 @@ func assertLivePipeHolder(t *testing.T, parent, descendant int, parentWaits bool
 	}
 }
 
-func startPipeHoldingList(t *testing.T, ctx context.Context, parentWaits bool) (InteractiveCommand, <-chan string) {
+func startPipeHoldingList(t *testing.T, ctx context.Context, parentExit string) (InteractiveCommand, <-chan string) {
 	t.Helper()
 	pipeHoldingNpx.Install(t)
-	t.Setenv("SKILLS_TEST_WAIT_FOR_DESCENDANT", map[bool]string{true: "yes", false: "no"}[parentWaits])
+	t.Setenv("SKILLS_TEST_PARENT_EXIT", parentExit)
 	command, err := (ExecFactory{}).NewSourceListCommand(ctx, t.TempDir(), []string{"skills", "add", "source", "--list"})
 	if err != nil {
 		t.Fatal(err)

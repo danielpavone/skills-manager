@@ -85,10 +85,23 @@ func TestSkillSelectionArgsTreatsOptionLikeNamesAsValues(t *testing.T) {
 
 func TestAddRequestListsWhenAnySkillSelectorIsMissingAName(t *testing.T) {
 	for _, extras := range [][]string{
-		{"--skill"}, {"--skill", ""}, {"--skill="}, {"--skill", "--copy"}, {"--skill", "--list"},
+		{"--skill"}, {"--skill", ""}, {"--skill="}, {"--skill", "--copy"},
 		{"-s"}, {"-s", ""}, {"-s="}, {"-ys", "-y"}, {"-s", "--", "name"}, {"--skill=x", "-s"},
 	} {
 		assertAddArguments(t, extras, AddListForSelection, []string{"skills", "add", "owner/repo", "--list"})
+	}
+}
+
+func TestAddRequestPrioritizesExplicitListOverIncompleteSelection(t *testing.T) {
+	for _, extras := range [][]string{{"--list", "--skill="}, {"--skill", "--list"}, {"-l", "-s"}} {
+		assertAddArguments(t, extras, AddList, []string{"skills", "add", "owner/repo", "--list"})
+	}
+}
+
+func TestAddRequestRejectsProhibitedOptionsBeforeChoosingListMode(t *testing.T) {
+	for _, option := range []string{"-g", "--all", "--agent=*"} {
+		_, err := ParseAddRequest("owner/repo", []string{"--list", "--skill=", option})
+		assertUsageError(t, err, option)
 	}
 }
 

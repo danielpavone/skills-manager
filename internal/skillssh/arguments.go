@@ -48,11 +48,9 @@ func ParseAddRequest(source string, extras []string) (AddRequest, error) {
 
 func (r AddRequest) Mode() AddMode {
 	switch {
-	case r.flags&flagMissingSkill != 0:
-		return AddListForSelection
 	case r.flags&flagList != 0:
 		return AddList
-	case r.flags&flagSkill == 0:
+	case r.flags&flagMissingSkill != 0 || r.flags&flagSkill == 0:
 		return AddListForSelection
 	default:
 		return AddInstall
@@ -70,11 +68,12 @@ func SkillSelectionArgs(names []string) []string {
 
 func (r AddRequest) Arguments(directory agentdir.Directory) []string {
 	args := []string{"skills", "add", r.source}
-	switch r.Mode() {
-	case AddListForSelection:
-		return append(args, "--list")
-	case AddList:
+	mode := r.Mode()
+	switch {
+	case mode == AddList && r.flags&flagMissingSkill == 0:
 		return append(args, r.extras...)
+	case mode != AddInstall:
+		return append(args, "--list")
 	}
 	args = append(args, r.extras[:r.optionEnd]...)
 	if r.flags&flagAgent == 0 {

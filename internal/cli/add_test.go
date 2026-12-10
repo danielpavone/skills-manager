@@ -107,7 +107,7 @@ func TestRunnerAddReturnsUsageAfterImplicitList(t *testing.T) {
 	add := &FakeCatalogAddUseCase{command: command, result: app.CatalogAddResult{Mode: skillssh.AddListForSelection}}
 	runner := NewRunner(app.CatalogConfigurator{}, "dev", &output, &diagnostics).WithCatalogAdd(add, nil)
 	want := "skills-manager: informe --skill <nome...> (ou --skill '*') para instalar no catálogo\nskills-manager: uso: " + addInvocation + "\n"
-	assertAddOutput(t, runner.Run(t.Context(), []string{"add", "owner/repo"}), 2, &output, &diagnostics, "", want)
+	assertAddOutput(t, runner.Run(t.Context(), []string{"add", "owner/repo", "--skill="}), 2, &output, &diagnostics, "", want)
 	if command.runCalls != 1 {
 		t.Fatalf("command runs = %d, want 1", command.runCalls)
 	}
@@ -117,7 +117,7 @@ func TestRunnerAddReturnsSuccessWithoutSummaryAfterExplicitList(t *testing.T) {
 	var output, diagnostics bytes.Buffer
 	add := &FakeCatalogAddUseCase{command: &FakeInteractiveCommand{}, result: app.CatalogAddResult{Mode: skillssh.AddList}}
 	runner := NewRunner(app.CatalogConfigurator{}, "dev", &output, &diagnostics).WithCatalogAdd(add, nil)
-	assertAddOutput(t, runner.Run(t.Context(), []string{"add", "owner/repo", "-l"}), 0, &output, &diagnostics, "", "")
+	assertAddOutput(t, runner.Run(t.Context(), []string{"add", "owner/repo", "-l", "--skill="}), 0, &output, &diagnostics, "", "")
 }
 
 type FakeListExit struct{}
@@ -132,7 +132,11 @@ func TestRunnerAddReturnsListFailureWithoutUsage(t *testing.T) {
 		add := &FakeCatalogAddUseCase{command: &FakeInteractiveCommand{err: runErr},
 			result: app.CatalogAddResult{Mode: mode}, finishErr: skillssh.InstallationError(runErr)}
 		runner := NewRunner(app.CatalogConfigurator{}, "dev", &output, &diagnostics).WithCatalogAdd(add, nil)
-		assertAddOutput(t, runner.Run(t.Context(), []string{"add", "owner/repo"}), code, &output, &diagnostics,
+		args := []string{"add", "owner/repo", "--skill="}
+		if mode == skillssh.AddList {
+			args = append(args, "--list")
+		}
+		assertAddOutput(t, runner.Run(t.Context(), args), code, &output, &diagnostics,
 			"", "skills-manager: "+add.finishErr.Error()+"\n")
 	}
 }

@@ -20,6 +20,8 @@ type sourceListExec struct {
 func newSourceListExec(ctx context.Context, command *exec.Cmd) *sourceListExec {
 	command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	command.WaitDelay = 2 * time.Second
+	// A PGID may be reused after the leader is reaped. Signal once and let
+	// kill detect an empty group atomically, without a separate existence probe.
 	command.Cancel = sync.OnceValue(func() error {
 		err := syscall.Kill(-command.Process.Pid, syscall.SIGKILL)
 		if errors.Is(err, syscall.ESRCH) {
@@ -37,12 +39,11 @@ func (c *sourceListExec) Run() error {
 	// Keep watching while pipes drain, even if npx itself has already exited.
 	stop := context.AfterFunc(c.ctx, func() { _ = c.Cancel() })
 	err := c.Wait()
-	if !stop() || c.ctx.Err() != nil {
-		_ = c.Cancel()
-		return c.ctx.Err()
-	}
-	if errors.Is(err, exec.ErrWaitDelay) {
-		_ = c.Cancel()
+	stop()
+	contextErr := c.ctx.Err()
+	_ = c.Cancel()
+	if contextErr != nil {
+		return contextErr
 	}
 	return err
 }
