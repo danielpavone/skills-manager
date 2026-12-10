@@ -85,6 +85,33 @@ func (option addOption) hasSkillValue(following []string) bool {
 	return len(following) > 0 && strings.TrimSpace(following[0]) != "" && !strings.HasPrefix(following[0], "-")
 }
 
+func withoutIncompleteSkillSelectors(extras []string, end int) []string {
+	kept := make([]string, 0, len(extras))
+	for index := 0; index < end; index++ {
+		token := extras[index]
+		option := parseAddOption(token)
+		following := extras[index+1 : end]
+		if option.flags&flagSkill == 0 || option.hasSkillValue(following) {
+			kept = append(kept, token)
+			continue
+		}
+		if prefix := flagsBeforeShortSkill(token); prefix != "" {
+			kept = append(kept, prefix)
+		}
+		if !option.inline && len(following) > 0 && strings.TrimSpace(following[0]) == "" {
+			index++
+		}
+	}
+	return append(kept, extras[end:]...)
+}
+
+func flagsBeforeShortSkill(token string) string {
+	if index := strings.IndexByte(token, 's'); !strings.HasPrefix(token, "--") && index > 1 {
+		return token[:index]
+	}
+	return ""
+}
+
 func (option addOption) hasAgentWildcard(following []string) bool {
 	if option.inline {
 		return option.value == "*"

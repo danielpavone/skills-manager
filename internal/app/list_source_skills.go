@@ -17,7 +17,7 @@ func (a CatalogAdder) ListSourceSkills(ctx context.Context, source string) ([]So
 	if err != nil {
 		return nil, err
 	}
-	command, err := a.factory.NewSourceListCommand(ctx, location.root, request.Arguments(location.directory))
+	command, err := a.factory.NewSourceListCommand(ctx, location.root, request.Arguments())
 	if err != nil {
 		return nil, err
 	}

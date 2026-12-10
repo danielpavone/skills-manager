@@ -5,27 +5,21 @@ import (
 	"slices"
 	"strings"
 	"testing"
-
-	"github.com/danielpavone/skills-manager/internal/agentdir"
 )
 
-func TestAddRequestUsesCatalogAgent(t *testing.T) {
-	for directory, agent := range map[agentdir.Directory]string{
-		agentdir.Agents: "codex", agentdir.Claude: "claude-code", agentdir.Devin: "devin",
-	} {
-		request, err := ParseAddRequest("./source with spaces", []string{"--skill", "golang", "-y"})
-		if err != nil {
-			t.Fatal(err)
-		}
-		want := []string{"skills", "add", "./source with spaces", "--skill", "golang", "-y", "--agent", agent}
-		if got := request.Arguments(directory); !slices.Equal(got, want) {
-			t.Errorf("Arguments(%q) = %q, want %q", directory, got, want)
-		}
+func TestAddRequestUsesAllThreeDefaultAgents(t *testing.T) {
+	request, err := ParseAddRequest("./source with spaces", []string{"--skill", "golang", "-y"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"skills", "add", "./source with spaces", "--skill", "golang", "-y", "--agent", "codex", "claude-code", "devin"}
+	if got := request.Arguments(); !slices.Equal(got, want) {
+		t.Errorf("Arguments() = %q, want %q", got, want)
 	}
 }
 
 func TestAddRequestPreservesExplicitAgent(t *testing.T) {
-	options := [][]string{{"-a", "devin"}, {"--agent", "devin"}, {"--agent=devin"}, {"-yadevin"}}
+	options := [][]string{{"-a", "devin"}, {"--agent", "devin"}, {"--agent=devin"}, {"-yadevin"}, {"-adevin"}, {"--agent", "devin", "codex"}}
 	for _, extra := range options {
 		extras := append(extra, "--copy", "-s", "golang")
 		request, err := ParseAddRequest("owner/repo", extras)
@@ -36,7 +30,7 @@ func TestAddRequestPreservesExplicitAgent(t *testing.T) {
 		if extra[0] != "-yadevin" {
 			want = append(want, "-y")
 		}
-		if got := request.Arguments(agentdir.Agents); !slices.Equal(got, want) {
+		if got := request.Arguments(); !slices.Equal(got, want) {
 			t.Errorf("Arguments() = %q, want %q", got, want)
 		}
 	}
@@ -45,7 +39,7 @@ func TestAddRequestPreservesExplicitAgent(t *testing.T) {
 func TestAddRequestAcceptsSkillAndYesForms(t *testing.T) {
 	for _, extras := range [][]string{{"--skill=x"}, {"-sx"}, {"--skill", "x", "y"}, {"-ysx"}, {"--yes", "-sx"}} {
 		want := append([]string{"skills", "add", "owner/repo"}, extras...)
-		want = append(want, "--agent", "codex")
+		want = append(want, "--agent", "codex", "claude-code", "devin")
 		if !slices.Contains(extras, "--yes") && !slices.Contains(extras, "-ysx") {
 			want = append(want, "-y")
 		}
@@ -62,7 +56,7 @@ func TestAddRequestPreservesListMode(t *testing.T) {
 
 func TestAddRequestKeepsGeneratedOptionsBeforeTerminator(t *testing.T) {
 	assertAddArguments(t, []string{"--skill", "x", "--", "-y"}, AddInstall,
-		[]string{"skills", "add", "owner/repo", "--skill", "x", "--agent", "codex", "-y", "--", "-y"})
+		[]string{"skills", "add", "owner/repo", "--skill", "x", "--agent", "codex", "claude-code", "devin", "-y", "--", "-y"})
 }
 
 func TestAddRequestRejectsAllOption(t *testing.T) {
@@ -80,7 +74,7 @@ func TestSkillSelectionArgsTreatsOptionLikeNamesAsValues(t *testing.T) {
 		t.Fatalf("selection args = %q, want %q", args, want)
 	}
 	command := append([]string{"skills", "add", "owner/repo"}, want...)
-	assertAddArguments(t, args, AddInstall, append(command, "--agent", "codex", "-y"))
+	assertAddArguments(t, args, AddInstall, append(command, "--agent", "codex", "claude-code", "devin", "-y"))
 }
 
 func TestAddRequestListsWhenAnySkillSelectorIsMissingAName(t *testing.T) {
@@ -93,8 +87,20 @@ func TestAddRequestListsWhenAnySkillSelectorIsMissingAName(t *testing.T) {
 }
 
 func TestAddRequestPrioritizesExplicitListOverIncompleteSelection(t *testing.T) {
-	for _, extras := range [][]string{{"--list", "--skill="}, {"--skill", "--list"}, {"-l", "-s"}} {
+	for _, extras := range [][]string{{"--list", "--skill="}, {"--skill", "--list"}} {
 		assertAddArguments(t, extras, AddList, []string{"skills", "add", "owner/repo", "--list"})
+	}
+}
+
+func TestAddRequestPreservesExplicitListOptionsAroundIncompleteSelector(t *testing.T) {
+	base := []string{"skills", "add", "owner/repo"}
+	for _, test := range []struct{ extras, kept []string }{
+		{[]string{"--list", "--full-depth", "--skill="}, []string{"--list", "--full-depth"}},
+		{[]string{"-l", "-s", "--full-depth", "--skill=nova"}, []string{"-l", "--full-depth", "--skill=nova"}},
+		{[]string{"-ls=", "--full-depth", "--skill", "", "--copy"}, []string{"-l", "--full-depth", "--copy"}},
+		{[]string{"--full-depth", "-yls", "--", "--skill="}, []string{"--full-depth", "-yl", "--", "--skill="}},
+	} {
+		assertAddArguments(t, test.extras, AddList, append(slices.Clone(base), test.kept...))
 	}
 }
 
@@ -128,7 +134,7 @@ func assertAddArguments(t *testing.T, extras []string, mode AddMode, want []stri
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := request.Arguments(agentdir.Agents); request.Mode() != mode || !slices.Equal(got, want) {
+	if got := request.Arguments(); request.Mode() != mode || !slices.Equal(got, want) {
 		t.Errorf("extras %q: mode = %v, args = %q; want %v, %q", extras, request.Mode(), got, mode, want)
 	}
 }

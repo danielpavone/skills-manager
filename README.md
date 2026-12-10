@@ -78,7 +78,9 @@ skills-manager add owner/repo --list
 
 Caminhos locais relativos partem do diretório onde você executa `skills-manager`, e `~/` aponta para o seu diretório pessoal. A instalação roda com `-y` na raiz do repositório central, onde o skills.sh grava `skills-lock.json`. Escolha os nomes com `--skill` ou use `--skill '*'` para instalar todas as skills da fonte. O resumo lista as skills novas no catálogo. Use a TUI para vinculá-las ao projeto.
 
-Use `-l` ou `--list` para listar e receber o código de saída do skills.sh. A listagem explícita tem prioridade sobre um seletor `-s` ou `--skill` incompleto. Nesse caso, o comando envia apenas `--list` ao skills.sh. Sem uma opção de listagem explícita e sem um nome em `-s` ou `--skill`, `add` lista as skills disponíveis, orienta como instalar e retorna código `2`. Se o nome começar com hífen, use a forma `--skill=<nome>`.
+Por padrão, o CLI e a TUI instalam para Codex, Claude Code e Devin nas pastas `.agents/skills`, `.claude/skills` e `.devin/skills` da raiz central. Use `--agent` para restringir os agentes, por exemplo `--agent claude-code`. O resumo compara as skills no diretório configurado como catálogo.
+
+Use `-l` ou `--list` para listar e receber o código de saída do skills.sh. A listagem explícita descarta seletores `-s` ou `--skill` incompletos e mantém as demais opções na ordem original. Sem uma opção de listagem explícita e sem um nome em `-s` ou `--skill`, `add` lista as skills disponíveis, orienta como instalar e retorna código `2`. Se o nome começar com hífen, use a forma `--skill=<nome>`.
 
 O comando recusa `-g`, `--global`, `--all` e o curinga `'*'` em `--agent` ou `-a`. O catálogo precisa seguir a estrutura `<raiz>/<.agents|.claude|.devin>/skills`. Se a configuração aponta para uma pasta de catálogo direto, use `skills-manager config set <raiz>` com o `--target` correspondente, quando necessário.
 

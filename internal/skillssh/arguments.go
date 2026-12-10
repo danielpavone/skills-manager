@@ -4,8 +4,6 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-
-	"github.com/danielpavone/skills-manager/internal/agentdir"
 )
 
 type UsageError struct {
@@ -66,18 +64,17 @@ func SkillSelectionArgs(names []string) []string {
 	return args
 }
 
-func (r AddRequest) Arguments(directory agentdir.Directory) []string {
+func (r AddRequest) Arguments() []string {
 	args := []string{"skills", "add", r.source}
-	mode := r.Mode()
-	switch {
-	case mode == AddList && r.flags&flagMissingSkill == 0:
-		return append(args, r.extras...)
-	case mode != AddInstall:
+	switch r.Mode() {
+	case AddList:
+		return append(args, r.explicitListExtras()...)
+	case AddListForSelection:
 		return append(args, "--list")
 	}
 	args = append(args, r.extras[:r.optionEnd]...)
 	if r.flags&flagAgent == 0 {
-		args = append(args, "--agent", skillsAgent(directory))
+		args = append(args, "--agent", "codex", "claude-code", "devin")
 	}
 	if r.flags&flagYes == 0 {
 		args = append(args, "-y")
@@ -85,13 +82,9 @@ func (r AddRequest) Arguments(directory agentdir.Directory) []string {
 	return append(args, r.extras[r.optionEnd:]...)
 }
 
-func skillsAgent(directory agentdir.Directory) string {
-	switch directory {
-	case agentdir.Claude:
-		return "claude-code"
-	case agentdir.Devin:
-		return "devin"
-	default:
-		return "codex"
+func (r AddRequest) explicitListExtras() []string {
+	if r.flags&flagMissingSkill == 0 {
+		return r.extras
 	}
+	return withoutIncompleteSkillSelectors(r.extras, r.optionEnd)
 }

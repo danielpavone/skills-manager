@@ -48,10 +48,16 @@ func catalogAddStore(catalogPath string) *FakeConfigStore {
 	}}
 }
 
-func TestCatalogAdderPreparesAtRootWithCatalogAgent(t *testing.T) {
+func TestCatalogAdderPreparesAtRootWithDefaultAgents(t *testing.T) {
 	root := t.TempDir()
 	invocationPath := t.TempDir()
-	path := agentdir.SkillsPath(root, agentdir.Claude)
+	for _, directory := range []agentdir.Directory{agentdir.Agents, agentdir.Claude, agentdir.Devin} {
+		assertCatalogAddPreparesWithDefaultAgents(t, root, invocationPath, agentdir.SkillsPath(root, directory))
+	}
+}
+
+func assertCatalogAddPreparesWithDefaultAgents(t *testing.T, root, invocationPath, path string) {
+	t.Helper()
 	reader := &FakeCatalogReader{skills: []catalog.Skill{{Name: "existing"}}}
 	factory := &FakeSkillsCommandFactory{command: &FakePreparedSkillsCommand{}}
 	adder := NewCatalogAdder(catalogAddStore(path), reader, factory, invocationPath, nil)
@@ -59,7 +65,7 @@ func TestCatalogAdderPreparesAtRootWithCatalogAgent(t *testing.T) {
 	if err != nil || prepared.Command != factory.command {
 		t.Fatalf("Prepare = %+v, %v, want the factory command", prepared, err)
 	}
-	want := []string{"skills", "add", filepath.Join(invocationPath, "source"), "--skill", "nova", "--agent", "claude-code", "-y"}
+	want := []string{"skills", "add", filepath.Join(invocationPath, "source"), "--skill", "nova", "--agent", "codex", "claude-code", "devin", "-y"}
 	if factory.root != root || !slices.Equal(factory.args, want) || !slices.Equal(reader.paths, []string{path}) {
 		t.Fatalf("root = %q, args = %q, reads = %q; want %q, %q, [%q]", factory.root, factory.args, reader.paths, root, want, path)
 	}

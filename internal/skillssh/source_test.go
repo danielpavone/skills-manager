@@ -5,8 +5,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/danielpavone/skills-manager/internal/agentdir"
 )
 
 type FakeAddHomeDirectory struct {
@@ -58,7 +56,7 @@ func assertResolvedAddSource(t *testing.T, source, want, invocationPath string, 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := resolved.Arguments(agentdir.Agents)[2]; got != want {
+	if got := resolved.Arguments()[2]; got != want {
 		t.Errorf("ResolveSource(%q) = %q, want %q", source, got, want)
 	}
 }
