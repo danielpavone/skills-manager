@@ -11,6 +11,7 @@ import (
 	"charm.land/bubbles/v2/list"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/danielpavone/skills-manager/internal/app"
 	"github.com/danielpavone/skills-manager/internal/catalog"
 	"github.com/danielpavone/skills-manager/internal/project"
 )
@@ -129,6 +130,31 @@ func TestModelKeepsEveryRenderedLineWithinSmallTerminal(t *testing.T) {
 	assertLinesFitWidth(t, model.View().Content, 24)
 	model = updateModel(t, model, keyPress("enter"))
 	assertLinesFitWidth(t, model.View().Content, 24)
+}
+
+func TestModelResizeClampsZeroDimensionsFromLargerTerminalSize(t *testing.T) {
+	additions := &FakeCatalogAdditions{sourceSkills: []app.SourceSkill{{Name: "nova"}}}
+	model := enterSkillPicker(t, additions, &FakeAssessmentReloader{}, "owner/repo")
+	model = updateModel(t, model, tea.WindowSizeMsg{Width: 80, Height: 24})
+	model = updateModel(t, model, tea.WindowSizeMsg{Width: 0, Height: 0})
+	if model.width != 1 || model.height != 1 || model.list.Width() != 1 || model.catalogAdd.sourceList.Width() != 1 {
+		t.Fatalf("sizes = %dx%d list=%d sourceList=%d, want all clamped to 1", model.width, model.height, model.list.Width(), model.catalogAdd.sourceList.Width())
+	}
+	assertLinesFitWidth(t, model.View().Content, 1)
+}
+
+func TestSearchableListHelperConfiguresMainAndSourceListsIdentically(t *testing.T) {
+	styles := newViewStyles()
+	mainList := newSkillsList(nil, map[string]bool{}, styles)
+	sourceList := newSourceSkillsList(nil, map[string]bool{}, styles)
+	if mainList.FilterInput.Prompt != sourceList.FilterInput.Prompt || mainList.Width() != sourceList.Width() || mainList.Height() != sourceList.Height() {
+		t.Fatalf("list config mismatch: main=(%q,%dx%d) source=(%q,%dx%d)",
+			mainList.FilterInput.Prompt, mainList.Width(), mainList.Height(),
+			sourceList.FilterInput.Prompt, sourceList.Width(), sourceList.Height())
+	}
+	if mainList.ShowTitle() || sourceList.ShowTitle() || mainList.ShowStatusBar() || sourceList.ShowStatusBar() || mainList.ShowHelp() || sourceList.ShowHelp() {
+		t.Fatal("searchable lists should disable title, status bar, and help consistently")
+	}
 }
 
 func TestModelSelectionExcludesLockedStates(t *testing.T) {

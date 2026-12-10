@@ -18,7 +18,34 @@ func (i skillItem) FilterValue() string {
 	return i.assessment.Skill.Name
 }
 
+type singleLineDelegate struct{}
+
+func (singleLineDelegate) Height() int {
+	return 1
+}
+
+func (singleLineDelegate) Spacing() int {
+	return 0
+}
+
+func (singleLineDelegate) Update(tea.Msg, *list.Model) tea.Cmd {
+	return nil
+}
+
+func newSearchableList(title string, items []list.Item, delegate list.ItemDelegate) list.Model {
+	itemsList := list.New(items, delegate, 80, 12)
+	itemsList.Title = title
+	itemsList.FilterInput.Prompt = "pesquisa: "
+	itemsList.SetShowTitle(false)
+	itemsList.SetShowStatusBar(false)
+	itemsList.SetShowHelp(false)
+	itemsList.SetShowFilter(false)
+	itemsList.DisableQuitKeybindings()
+	return itemsList
+}
+
 type skillDelegate struct {
+	singleLineDelegate
 	selected map[string]bool
 	styles   viewStyles
 }
@@ -26,12 +53,6 @@ type skillDelegate struct {
 func newSkillDelegate(selected map[string]bool, styles viewStyles) skillDelegate {
 	return skillDelegate{selected: selected, styles: styles}
 }
-
-func (d skillDelegate) Height() int { return 1 }
-
-func (d skillDelegate) Spacing() int { return 0 }
-
-func (d skillDelegate) Update(tea.Msg, *list.Model) tea.Cmd { return nil }
 
 func (d skillDelegate) Render(writer io.Writer, model list.Model, index int, item list.Item) {
 	skill, ok := item.(skillItem)

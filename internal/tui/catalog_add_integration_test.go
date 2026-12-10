@@ -19,6 +19,35 @@ import (
 	"github.com/danielpavone/skills-manager/internal/project"
 )
 
+type FakeSkillWriterCommand struct {
+	skillPath string
+	skillName string
+	runs      int
+	runErr    error
+}
+
+func newFakeSkillWriterCommand(skillPath, skillName string) *FakeSkillWriterCommand {
+	return &FakeSkillWriterCommand{skillPath: skillPath, skillName: skillName}
+}
+
+func (c *FakeSkillWriterCommand) Run() error {
+	c.runs++
+	if err := os.MkdirAll(c.skillPath, 0700); err != nil {
+		c.runErr = err
+		return err
+	}
+	manifestPath := filepath.Join(c.skillPath, "SKILL.md")
+	if err := os.WriteFile(manifestPath, []byte("# "+c.skillName), 0600); err != nil {
+		c.runErr = err
+		return err
+	}
+	return nil
+}
+
+func (*FakeSkillWriterCommand) SetStdin(io.Reader)  {}
+func (*FakeSkillWriterCommand) SetStdout(io.Writer) {}
+func (*FakeSkillWriterCommand) SetStderr(io.Writer) {}
+
 type ObservableBuffer struct {
 	mu      sync.Mutex
 	buffer  bytes.Buffer
@@ -70,9 +99,10 @@ type sessionStep struct {
 func TestSelectionUIWithCatalogAdditionsRunsAddAndReloadsSession(t *testing.T) {
 	projectPath, existing := testProjectAndSkill(t, "existente")
 	catalogPath := filepath.Dir(existing.SourcePath)
-	command := writeCatalogSkillCommand(filepath.Join(catalogPath, "nova"), "nova")
+	addedPath := filepath.Join(catalogPath, "nova")
+	command := newFakeSkillWriterCommand(addedPath, "nova")
 	additions := &FakeCatalogAdditions{
-		sourceSkills: []app.SourceSkill{{Name: "nova", Description: "Nova skill"}},
+		sourceSkills: []app.SourceSkill{{Name: "nova", CatalogName: "nova", Description: "Nova skill"}},
 		prepared:     app.PreparedCatalogAdd{Command: command},
 		finishResult: app.CatalogAddResult{CatalogPath: catalogPath, AddedSkillNames: []string{"nova"}},
 	}
@@ -86,8 +116,11 @@ func TestSelectionUIWithCatalogAdditionsRunsAddAndReloadsSession(t *testing.T) {
 	if !errors.Is(err, app.ErrSelectionCanceled) {
 		t.Fatalf("Manage() error = %v, want ErrSelectionCanceled\nrendered=%q", err, rendered)
 	}
-	if command.runs != 1 || additions.finishCalls != 1 {
-		t.Fatalf("runs=%d finishCalls=%d, want 1 and 1", command.runs, additions.finishCalls)
+	if command.runs != 1 || command.runErr != nil || additions.finishCalls != 1 || additions.finishRunErr != nil {
+		t.Fatalf("runs=%d runErr=%v finishCalls=%d finishRunErr=%v", command.runs, command.runErr, additions.finishCalls, additions.finishRunErr)
+	}
+	if _, statErr := os.Stat(filepath.Join(addedPath, "SKILL.md")); statErr != nil {
+		t.Fatalf("catalog manifest stat err = %v, want SKILL.md created in catalog", statErr)
 	}
 	if _, statErr := os.Stat(filepath.Join(projectPath, ".agents", "skills", "nova")); !os.IsNotExist(statErr) {
 		t.Fatalf("project link stat err = %v, want not linked automatically", statErr)
@@ -98,9 +131,9 @@ func TestSelectionUIWithCatalogAdditionsAllowsLinkingAddedSkillInSameSession(t *
 	projectPath, existing := testProjectAndSkill(t, "existente")
 	catalogPath := filepath.Dir(existing.SourcePath)
 	addedPath := filepath.Join(catalogPath, "nova")
-	command := writeCatalogSkillCommand(addedPath, "nova")
+	command := newFakeSkillWriterCommand(addedPath, "nova")
 	additions := &FakeCatalogAdditions{
-		sourceSkills: []app.SourceSkill{{Name: "nova", Description: "Nova skill"}},
+		sourceSkills: []app.SourceSkill{{Name: "nova", CatalogName: "nova", Description: "Nova skill"}},
 		prepared:     app.PreparedCatalogAdd{Command: command},
 		finishResult: app.CatalogAddResult{CatalogPath: catalogPath, AddedSkillNames: []string{"nova"}},
 	}
@@ -115,17 +148,13 @@ func TestSelectionUIWithCatalogAdditionsAllowsLinkingAddedSkillInSameSession(t *
 	if err != nil {
 		t.Fatalf("Manage() error = %v\nrendered=%q", err, rendered)
 	}
+	if _, statErr := os.Stat(filepath.Join(addedPath, "SKILL.md")); statErr != nil {
+		t.Fatalf("catalog manifest stat err = %v, want SKILL.md created in catalog", statErr)
+	}
 	linkPath := filepath.Join(projectPath, ".agents", "skills", "nova")
 	if target, linkErr := os.Readlink(linkPath); linkErr != nil || target != addedPath {
 		t.Fatalf("link = %q, %v; want %q (result=%#v)", target, linkErr, addedPath, result)
 	}
-}
-
-func writeCatalogSkillCommand(skillPath, name string) *FakeInteractiveCommand {
-	return &FakeInteractiveCommand{onRun: func() {
-		_ = os.MkdirAll(skillPath, 0700)
-		_ = os.WriteFile(filepath.Join(skillPath, "SKILL.md"), []byte("# "+name), 0600)
-	}}
 }
 
 func runCatalogAddSession(t *testing.T, projectPath, catalogPath string, additions CatalogAdditions, steps []sessionStep) (project.BatchResult, error, string) {

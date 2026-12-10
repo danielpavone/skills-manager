@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"charm.land/bubbles/v2/list"
-	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/danielpavone/skills-manager/internal/app"
 )
@@ -21,19 +20,10 @@ func (i sourceSkillItem) FilterValue() string {
 }
 
 type sourceSkillDelegate struct {
+	singleLineDelegate
 	selected map[string]bool
 	styles   viewStyles
 }
-
-func newSourceSkillDelegate(selected map[string]bool, styles viewStyles) sourceSkillDelegate {
-	return sourceSkillDelegate{selected: selected, styles: styles}
-}
-
-func (d sourceSkillDelegate) Height() int { return 1 }
-
-func (d sourceSkillDelegate) Spacing() int { return 0 }
-
-func (d sourceSkillDelegate) Update(tea.Msg, *list.Model) tea.Cmd { return nil }
 
 func (d sourceSkillDelegate) Render(writer io.Writer, model list.Model, index int, item list.Item) {
 	skill, ok := item.(sourceSkillItem)
@@ -78,23 +68,22 @@ func sourceSkillSuffix(item sourceSkillItem, styles viewStyles) string {
 func sourceSkillItems(skills []app.SourceSkill, existing map[string]struct{}) []list.Item {
 	items := make([]list.Item, 0, len(skills))
 	for _, skill := range skills {
-		_, inCatalog := existing[skill.Name]
+		_, inCatalog := existing[sourceSkillCatalogKey(skill)]
 		items = append(items, sourceSkillItem{skill: skill, inCatalog: inCatalog})
 	}
 	return items
 }
 
+func sourceSkillCatalogKey(skill app.SourceSkill) string {
+	if skill.CatalogName != "" {
+		return skill.CatalogName
+	}
+	return skill.Name
+}
+
 func newSourceSkillsList(items []list.Item, selected map[string]bool, styles viewStyles) list.Model {
-	delegate := newSourceSkillDelegate(selected, styles)
-	itemsList := list.New(items, delegate, 80, 12)
-	itemsList.Title = "skills da fonte"
-	itemsList.FilterInput.Prompt = "pesquisa: "
-	itemsList.SetShowTitle(false)
-	itemsList.SetShowStatusBar(false)
-	itemsList.SetShowHelp(false)
-	itemsList.SetShowFilter(false)
-	itemsList.DisableQuitKeybindings()
-	return itemsList
+	delegate := sourceSkillDelegate{selected: selected, styles: styles}
+	return newSearchableList("skills da fonte", items, delegate)
 }
 
 func (m Model) renderCatalogAdd() string {

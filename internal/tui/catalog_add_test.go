@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"charm.land/bubbles/v2/list"
@@ -20,14 +21,10 @@ import (
 type FakeInteractiveCommand struct {
 	runErr error
 	runs   int
-	onRun  func()
 }
 
 func (c *FakeInteractiveCommand) Run() error {
 	c.runs++
-	if c.onRun != nil {
-		c.onRun()
-	}
 	return c.runErr
 }
 
@@ -76,6 +73,9 @@ func (f *FakeCatalogAdditions) Finish(_ context.Context, _ app.PreparedCatalogAd
 	f.finishRunErr = runErr
 	if f.finishErr != nil {
 		return app.CatalogAddResult{}, f.finishErr
+	}
+	if runErr != nil {
+		return app.CatalogAddResult{}, runErr
 	}
 	return f.finishResult, nil
 }
@@ -221,8 +221,63 @@ func TestSourcePickerSearchMarkAndInstallFlow(t *testing.T) {
 	if model.phase != phaseAddInstalling || execCmd == nil {
 		t.Fatalf("phase=%q execCmd=%v, want phaseAddInstalling and tea.Exec cmd", model.phase, execCmd)
 	}
-	if additions.prepareSource != "owner/repo" || !slices.Equal(additions.prepareArgs, []string{"--skill", "beta"}) {
-		t.Fatalf("prepare=(%q, %v), want (owner/repo, [--skill beta])", additions.prepareSource, additions.prepareArgs)
+	if additions.prepareSource != "owner/repo" || !slices.Equal(additions.prepareArgs, []string{"--skill=beta"}) {
+		t.Fatalf("prepare=(%q, %v), want (owner/repo, [--skill=beta])", additions.prepareSource, additions.prepareArgs)
+	}
+}
+
+func TestSourcePickerMatchesCatalogByCatalogNameNotDisplayName(t *testing.T) {
+	assessments := []project.LinkAssessment{{
+		Skill:    catalog.Skill{Name: "design-review", SourcePath: filepath.Join(os.TempDir(), "catalog", "design-review")},
+		LinkPath: filepath.Join(os.TempDir(), "project", ".agents", "skills", "design-review"),
+		State:    project.LinkAbsent,
+	}}
+	additions := &FakeCatalogAdditions{
+		sourceSkills: []app.SourceSkill{
+			{Name: "Design Review", CatalogName: "design-review", Description: "Checklist for review."},
+			{Name: "Other Skill", CatalogName: "other-skill", Description: "Not cataloged yet."},
+		},
+		prepared: app.PreparedCatalogAdd{Command: &FakeInteractiveCommand{}},
+	}
+	model := NewModel(assessments).WithCatalogAdditions(additions, &FakeAssessmentReloader{})
+	model = openSourceAndType(t, model, "owner/repo")
+	updated, cmd := model.Update(keyPress("enter"))
+	model = updateModel(t, updated.(Model), cmd())
+
+	view := ansi.Strip(model.View().Content)
+	assertContains(t, view, "Design Review [no catálogo] — Checklist for review.")
+	assertContains(t, view, "Other Skill — Not cataloged yet.")
+
+	model = updateModel(t, model, keyPress("space"))
+	model = updateModel(t, model, keyPress("enter"))
+	if !slices.Equal(additions.prepareArgs, []string{"--skill=Design Review"}) {
+		t.Fatalf("prepareArgs = %v, want [--skill=Design Review]", additions.prepareArgs)
+	}
+}
+
+func TestSourcePickerPassesOptionLikeAndMultipleNamesViaSkillSelectionArgs(t *testing.T) {
+	additions := &FakeCatalogAdditions{
+		sourceSkills: []app.SourceSkill{
+			{Name: "--list", CatalogName: "list"},
+			{Name: "-g", CatalogName: "g"},
+			{Name: "Design Review", CatalogName: "design-review"},
+		},
+		prepared: app.PreparedCatalogAdd{Command: &FakeInteractiveCommand{}},
+	}
+	model := enterSkillPicker(t, additions, &FakeAssessmentReloader{}, "owner/repo")
+	model = updateModel(t, model, keyPress("space"))
+	model = updateModel(t, model, keyPress("down"))
+	model = updateModel(t, model, keyPress("space"))
+	model = updateModel(t, model, keyPress("down"))
+	model = updateModel(t, model, keyPress("space"))
+	updated, execCmd := model.Update(keyPress("enter"))
+	model = updated.(Model)
+	if model.phase != phaseAddInstalling || execCmd == nil {
+		t.Fatalf("phase=%q execCmd=%v, want phaseAddInstalling and tea.Exec cmd", model.phase, execCmd)
+	}
+	want := []string{"--skill=--list", "--skill=-g", "--skill=Design Review"}
+	if !slices.Equal(additions.prepareArgs, want) {
+		t.Fatalf("prepareArgs = %v, want %v", additions.prepareArgs, want)
 	}
 }
 
@@ -368,6 +423,35 @@ func TestCatalogAddPhasesFitSmallTerminalWidth(t *testing.T) {
 	model = updateModel(t, model, keyPress("space"))
 	model = updateModel(t, model, keyPress("enter"))
 	assertLinesFitWidth(t, model.View().Content, 24)
+}
+
+func TestReloadMarksResolvedConflictAsInstalledWithoutProposingRemoval(t *testing.T) {
+	catalogRoot := filepath.Join(os.TempDir(), "catalog")
+	projectSkills := filepath.Join(os.TempDir(), "project", ".agents", "skills")
+	initial := []project.LinkAssessment{
+		{Skill: catalog.Skill{Name: "installed", SourcePath: filepath.Join(catalogRoot, "installed")}, LinkPath: filepath.Join(projectSkills, "installed"), State: project.LinkInstalled},
+		{Skill: catalog.Skill{Name: "conflict", SourcePath: filepath.Join(catalogRoot, "conflict")}, LinkPath: filepath.Join(projectSkills, "conflict"), State: project.LinkConflict},
+		{Skill: catalog.Skill{Name: "wrong", SourcePath: filepath.Join(catalogRoot, "wrong")}, LinkPath: filepath.Join(projectSkills, "wrong"), State: project.LinkWrongTarget},
+	}
+	reloaded := []project.LinkAssessment{
+		{Skill: catalog.Skill{Name: "installed", SourcePath: filepath.Join(catalogRoot, "installed")}, LinkPath: filepath.Join(projectSkills, "installed"), State: project.LinkInstalled},
+		{Skill: catalog.Skill{Name: "conflict", SourcePath: filepath.Join(catalogRoot, "conflict")}, LinkPath: filepath.Join(projectSkills, "conflict"), State: project.LinkInstalled},
+		{Skill: catalog.Skill{Name: "wrong", SourcePath: filepath.Join(catalogRoot, "wrong")}, LinkPath: filepath.Join(projectSkills, "wrong"), State: project.LinkInstalled},
+	}
+	reloader := &FakeAssessmentReloader{assessments: reloaded}
+	additions := &FakeCatalogAdditions{finishResult: app.CatalogAddResult{CatalogPath: catalogRoot}}
+	model := NewModel(initial).WithCatalogAdditions(additions, reloader)
+	model = updateModel(t, model, keyPress("space")) // intentionally uncheck installed
+	model = updateModel(t, model, catalogAddExecFinishedMsg{})
+	if model.selected["installed"] || !model.selected["conflict"] || !model.selected["wrong"] {
+		t.Fatalf("selected after reload = %#v, want installed=false, conflict=true, wrong=true", model.selected)
+	}
+	model = updateModel(t, model, keyPress("enter"))
+	view := ansi.Strip(model.View().Content)
+	assertContains(t, view, "Remover (1)\n    - installed")
+	if strings.Contains(view, "- conflict") || strings.Contains(view, "- wrong") {
+		t.Fatalf("confirmation view proposed removing resolved conflicts:\n%s", view)
+	}
 }
 
 func modelWithCatalogAdd(additions CatalogAdditions, reloader AssessmentReloader) Model {

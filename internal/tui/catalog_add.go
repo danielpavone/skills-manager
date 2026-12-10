@@ -6,10 +6,10 @@ import (
 	"strings"
 
 	"charm.land/bubbles/v2/list"
-	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"github.com/danielpavone/skills-manager/internal/app"
 	"github.com/danielpavone/skills-manager/internal/project"
+	"github.com/danielpavone/skills-manager/internal/skillssh"
 )
 
 const (
@@ -35,19 +35,6 @@ func (fn AssessmentReloadFunc) Reload(ctx context.Context) ([]project.LinkAssess
 	return fn(ctx)
 }
 
-type statusTone string
-
-const (
-	statusInfo    statusTone = "info"
-	statusWarning statusTone = "warning"
-	statusError   statusTone = "error"
-)
-
-type statusBanner struct {
-	text string
-	tone statusTone
-}
-
 type sourceSkillsLoadedMsg struct {
 	requestID int
 	source    string
@@ -58,17 +45,6 @@ type sourceSkillsLoadedMsg struct {
 type catalogAddExecFinishedMsg struct {
 	prepared app.PreparedCatalogAdd
 	runErr   error
-}
-
-type catalogAddState struct {
-	sourceInput    textinput.Model
-	source         string
-	sourceSkills   []app.SourceSkill
-	sourceSelected map[string]bool
-	sourceList     list.Model
-	status         statusBanner
-	requestID      int
-	cancelLoad     context.CancelFunc
 }
 
 func (m Model) WithCatalogAdditions(additions CatalogAdditions, reloader AssessmentReloader) Model {
@@ -261,23 +237,34 @@ func (m Model) updateAddSelectKey(key tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.phase = phaseCanceled
 		return m, tea.Quit
 	}
-	state := m.catalogAdd.sourceList.FilterState()
-	if state == list.Filtering || (state == list.FilterApplied && isKey(key, "esc")) {
+	if m.shouldForwardSourceFilterKey(key) {
 		return m.updateSourceListMessage(key)
 	}
-	switch {
-	case isKey(key, "esc"):
+	return m.handleSourceListAction(key)
+}
+
+func (m Model) shouldForwardSourceFilterKey(key tea.KeyPressMsg) bool {
+	state := m.catalogAdd.sourceList.FilterState()
+	if state == list.Filtering {
+		return true
+	}
+	return state == list.FilterApplied && isKey(key, "esc")
+}
+
+func (m Model) handleSourceListAction(key tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	if isKey(key, "esc") {
 		m.catalogAdd.reset()
 		m.phase = phaseList
 		return m, nil
-	case isKey(key, "space"):
+	}
+	if isKey(key, "space") {
 		m.catalogAdd.toggleCurrentSkill(m.width, m.height)
 		return m, nil
-	case isKey(key, "enter"):
-		return m.startCatalogInstall()
-	default:
-		return m.updateSourceListMessage(key)
 	}
+	if isKey(key, "enter") {
+		return m.startCatalogInstall()
+	}
+	return m.updateSourceListMessage(key)
 }
 
 func (m Model) updateSourceListMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -293,7 +280,7 @@ func (m Model) startCatalogInstall() (tea.Model, tea.Cmd) {
 		m.catalogAdd.resize(m.width, m.height)
 		return m, nil
 	}
-	extraArgs := append([]string{"--skill"}, names...)
+	extraArgs := skillssh.SkillSelectionArgs(names)
 	prepared, err := m.catalogAdditions.Prepare(m.effectiveContext(), m.catalogAdd.source, extraArgs)
 	if err != nil {
 		m.catalogAdd.reset()
@@ -342,26 +329,10 @@ func statusFromCatalogAdd(result app.CatalogAddResult, finishErr, reloadErr erro
 
 func (m *Model) rebuildAssessments(assessments []project.LinkAssessment) {
 	m.assessments = append([]project.LinkAssessment(nil), assessments...)
-	m.selected = preserveSelection(m.assessments, m.selected)
+	m.selected = preserveSelection(m.assessments, m.userChoices)
+	m.userChoices = pruneUserChoices(m.assessments, m.userChoices)
 	m.list = newSkillsList(assessmentItems(m.assessments), m.selected, m.styles)
 	m.resize(m.width, m.height)
-}
-
-func preserveSelection(assessments []project.LinkAssessment, previous map[string]bool) map[string]bool {
-	selected := make(map[string]bool, len(assessments))
-	for _, assessment := range assessments {
-		name := assessment.Skill.Name
-		if !isMutable(assessment.State) {
-			selected[name] = false
-			continue
-		}
-		if prior, existed := previous[name]; existed {
-			selected[name] = prior
-			continue
-		}
-		selected[name] = assessment.State == project.LinkInstalled
-	}
-	return selected
 }
 
 func (m *Model) setListStatus(banner statusBanner) {
@@ -375,105 +346,4 @@ func (m *Model) clearListStatus() {
 	}
 	m.listStatus = statusBanner{}
 	m.resize(m.width, m.height)
-}
-
-func (s *catalogAddState) openSourcePrompt(width int) {
-	s.reset()
-	s.sourceInput = newSourceInput(width)
-}
-
-func (s *catalogAddState) openSkillPicker(skills []app.SourceSkill, existing map[string]struct{}, styles viewStyles, width, height int) {
-	s.sourceSkills = append([]app.SourceSkill(nil), skills...)
-	s.sourceSelected = make(map[string]bool, len(skills))
-	s.status = statusBanner{}
-	items := sourceSkillItems(skills, existing)
-	s.sourceList = newSourceSkillsList(items, s.sourceSelected, styles)
-	s.resize(width, height)
-}
-
-func (s *catalogAddState) toggleCurrentSkill(width, height int) {
-	item, ok := s.sourceList.SelectedItem().(sourceSkillItem)
-	if !ok {
-		return
-	}
-	name := item.skill.Name
-	s.sourceSelected[name] = !s.sourceSelected[name]
-	if s.status.text != "" {
-		s.status = statusBanner{}
-		s.resize(width, height)
-	}
-}
-
-func (s *catalogAddState) selectedSkillNames() []string {
-	names := make([]string, 0, len(s.sourceSkills))
-	for _, skill := range s.sourceSkills {
-		if s.sourceSelected[skill.Name] {
-			names = append(names, skill.Name)
-		}
-	}
-	return names
-}
-
-func (s *catalogAddState) abortLoading() {
-	s.cancelPendingLoad()
-	s.requestID++
-	s.status = statusBanner{}
-}
-
-func (s *catalogAddState) cancelPendingLoad() {
-	if s.cancelLoad == nil {
-		return
-	}
-	s.cancelLoad()
-	s.cancelLoad = nil
-}
-
-func (s *catalogAddState) reset() {
-	s.cancelPendingLoad()
-	s.source = ""
-	s.sourceSkills = nil
-	s.sourceSelected = nil
-	s.status = statusBanner{}
-}
-
-func (s *catalogAddState) resize(width, height int) {
-	s.sourceInput.SetWidth(sourceInputWidth(width))
-	if len(s.sourceSkills) > 0 {
-		s.sourceList.SetSize(width, listHeight(height, s.status.text != ""))
-	}
-}
-
-func newSourceInput(width int) textinput.Model {
-	input := textinput.New()
-	input.Prompt = "Fonte: "
-	input.Placeholder = "owner/repo"
-	input.SetWidth(sourceInputWidth(width))
-	return input
-}
-
-func sourceInputWidth(terminalWidth int) int {
-	available := terminalWidth - 12
-	if available < 12 {
-		return 12
-	}
-	return available
-}
-
-func catalogSkillNameSet(assessments []project.LinkAssessment) map[string]struct{} {
-	names := make(map[string]struct{}, len(assessments))
-	for _, assessment := range assessments {
-		names[assessment.Skill.Name] = struct{}{}
-	}
-	return names
-}
-
-func listHeight(height int, hasStatus bool) int {
-	reservedRows := 9
-	if height < 12 {
-		reservedRows = 4
-	}
-	if hasStatus {
-		reservedRows++
-	}
-	return maxWidth(height - reservedRows)
 }

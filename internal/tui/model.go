@@ -29,6 +29,7 @@ const (
 type Model struct {
 	assessments        []project.LinkAssessment
 	selected           map[string]bool
+	userChoices        map[string]bool
 	list               list.Model
 	styles             viewStyles
 	phase              phase
@@ -53,6 +54,7 @@ func NewModel(assessments []project.LinkAssessment) Model {
 	return Model{
 		assessments: append([]project.LinkAssessment(nil), assessments...),
 		selected:    selected,
+		userChoices: make(map[string]bool),
 		list:        newSkillsList(items, selected, styles),
 		styles:      styles,
 		phase:       phaseList,
@@ -63,15 +65,7 @@ func NewModel(assessments []project.LinkAssessment) Model {
 
 func newSkillsList(items []list.Item, selected map[string]bool, styles viewStyles) list.Model {
 	delegate := newSkillDelegate(selected, styles)
-	itemsList := list.New(items, delegate, 80, 12)
-	itemsList.Title = "skills"
-	itemsList.FilterInput.Prompt = "pesquisa: "
-	itemsList.SetShowTitle(false)
-	itemsList.SetShowStatusBar(false)
-	itemsList.SetShowHelp(false)
-	itemsList.SetShowFilter(false)
-	itemsList.DisableQuitKeybindings()
-	return itemsList
+	return newSearchableList("skills", items, delegate)
 }
 
 func (m Model) Init() tea.Cmd { return nil }
@@ -175,12 +169,8 @@ func (m Model) updateConfirmation(key tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 }
 
 func (m *Model) resize(width, height int) {
-	if width > 0 {
-		m.width = width
-	}
-	if height > 0 {
-		m.height = height
-	}
+	m.width = maxWidth(width)
+	m.height = maxWidth(height)
 	m.list.SetSize(m.width, listHeight(m.height, m.listStatus.text != ""))
 	m.catalogAdd.resize(m.width, m.height)
 }
@@ -191,7 +181,20 @@ func (m *Model) toggleCurrent() {
 		return
 	}
 	name := item.assessment.Skill.Name
-	m.selected[name] = !m.selected[name]
+	next := !m.selected[name]
+	m.selected[name] = next
+	m.recordUserChoice(name, item.assessment.State, next)
+}
+
+func (m *Model) recordUserChoice(name string, state project.LinkState, selected bool) {
+	if m.userChoices == nil {
+		m.userChoices = make(map[string]bool)
+	}
+	if selected == (state == project.LinkInstalled) {
+		delete(m.userChoices, name)
+		return
+	}
+	m.userChoices[name] = selected
 }
 
 func (m Model) View() tea.View {
@@ -328,6 +331,7 @@ func (m Model) finishApplying(result applyResultMsg) (tea.Model, tea.Cmd) {
 	m = m.SetSummary(result.result)
 	m.hasApplied = true
 	m.assessments = project.ApplyOperationResults(m.assessments, result.result.Results)
+	m.userChoices = pruneUserChoices(m.assessments, m.userChoices)
 	m.list.ResetFilter()
 	_ = m.list.SetItems(assessmentItems(m.assessments))
 	if m.quitAfterApply {
