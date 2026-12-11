@@ -67,8 +67,9 @@ func (ui SelectionUI) ChooseAndApplyWithReload(
 	model := NewModel(assessments)
 	model.runContext = ctx
 	model.apply = apply
-	if ui.catalogAdditions != nil && reload != nil {
+	if reload != nil {
 		model = model.WithCatalogAdditions(ui.catalogAdditions, AssessmentReloadFunc(reload))
+		model.catalogSwitch = ui.startCatalogSwitch(ctx)
 	}
 	return ui.runSession(ctx, model)
 }

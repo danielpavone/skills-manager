@@ -3,7 +3,9 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/danielpavone/skills-manager/internal/agentdir"
@@ -128,5 +130,77 @@ func TestCatalogConfiguratorShowLoadsConfiguration(t *testing.T) {
 	}
 	if got != want {
 		t.Fatalf("Show() = %#v, want %#v", got, want)
+	}
+}
+
+type FakeCatalogDirectoryReader struct {
+	readable map[string]bool
+	reads    []string
+}
+
+func (f *FakeCatalogDirectoryReader) Read(_ context.Context, catalogPath string) ([]catalog.Skill, error) {
+	f.reads = append(f.reads, catalogPath)
+	if !f.readable[catalogPath] {
+		return nil, fmt.Errorf("catálogo %q: esperado subpastas com SKILL.md", catalogPath)
+	}
+	return []catalog.Skill{{Name: "tdd"}}, nil
+}
+
+func TestCatalogConfiguratorSetDetectedFallsBackToClaudeWhenAgentsIsMissing(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "repository")
+	claudePath := agentdir.SkillsPath(root, agentdir.Claude)
+	store := &FakeConfigStore{}
+	reader := &FakeCatalogDirectoryReader{readable: map[string]bool{claudePath: true}}
+
+	configured, err := NewCatalogConfigurator(store, reader).SetDetected(context.Background(), root, agentdir.Agents)
+	if err != nil {
+		t.Fatalf("SetDetected() error = %v", err)
+	}
+	if configured.CatalogPath != claudePath || configured.TargetDirectory != agentdir.Claude || store.saved != configured {
+		t.Fatalf("configured = %#v, saved = %#v, want %q with .claude target", configured, store.saved, claudePath)
+	}
+}
+
+func TestCatalogConfiguratorSetDetectedKeepsPreferredDirectoryWhenReadable(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "repository")
+	agentsPath := agentdir.SkillsPath(root, agentdir.Agents)
+	claudePath := agentdir.SkillsPath(root, agentdir.Claude)
+	store := &FakeConfigStore{}
+	reader := &FakeCatalogDirectoryReader{readable: map[string]bool{agentsPath: true, claudePath: true}}
+
+	configured, err := NewCatalogConfigurator(store, reader).SetDetected(context.Background(), root, agentdir.Claude)
+	if err != nil {
+		t.Fatalf("SetDetected() error = %v", err)
+	}
+	if configured.CatalogPath != claudePath || configured.TargetDirectory != agentdir.Claude {
+		t.Fatalf("configured = %#v, want preferred %q", configured, claudePath)
+	}
+}
+
+func TestCatalogConfiguratorSetDetectedReportsPreferredPathWhenNothingIsReadable(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "repository")
+	store := &FakeConfigStore{}
+	reader := &FakeCatalogDirectoryReader{}
+
+	_, err := NewCatalogConfigurator(store, reader).SetDetected(context.Background(), root, agentdir.Devin)
+	if err == nil || !strings.Contains(err.Error(), agentdir.SkillsPath(root, agentdir.Devin)) {
+		t.Fatalf("SetDetected() error = %v, want preferred .devin path", err)
+	}
+	if store.saveCall != 0 || len(reader.reads) < len(agentdir.All()) {
+		t.Fatalf("save calls = %d, reads = %v, want no save after trying every directory", store.saveCall, reader.reads)
+	}
+}
+
+func TestCatalogConfiguratorSetDetectedUsesChosenFolderWhenItHoldsSkills(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "catalog")
+	store := &FakeConfigStore{}
+	reader := &FakeCatalogDirectoryReader{readable: map[string]bool{root: true}}
+
+	configured, err := NewCatalogConfigurator(store, reader).SetDetected(context.Background(), root, agentdir.Claude)
+	if err != nil {
+		t.Fatalf("SetDetected() error = %v", err)
+	}
+	if configured.CatalogPath != root || configured.TargetDirectory != agentdir.Claude {
+		t.Fatalf("configured = %#v, want direct catalog %q keeping .claude target", configured, root)
 	}
 }

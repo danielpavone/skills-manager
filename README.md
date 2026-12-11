@@ -16,7 +16,7 @@ O instalador aceita `SKILLS_MANAGER_REPO`, `SKILLS_MANAGER_VERSION`, `SKILLS_MAN
 
 ## Configuração inicial
 
-Informe a raiz do repositório de skills com `config set`. Cada skill deve ser uma pasta contendo um `SKILL.md` legível:
+Informe a raiz do repositório de skills com `config set` ou escolha a pasta na TUI, como descrito em [Escolher o catálogo na TUI](#escolher-o-catálogo-na-tui). Cada skill deve ser uma pasta contendo um `SKILL.md` legível:
 
 ```text
 ~/skills-repository/
@@ -65,6 +65,31 @@ destino: .claude/skills
 
 Configurações criadas por versões anteriores, sem um destino salvo, continuam procurando e instalando em `.agents/skills`.
 
+### Escolher o catálogo na TUI
+
+Na primeira execução, se ainda não houver configuração, `skills-manager` abre um navegador de pastas na sua pasta pessoal em vez de falhar com `config_missing`. Depois de salvar, a lista de skills do projeto abre normalmente. Na lista, pressione `c` para abrir o mesmo navegador e trocar de catálogo. Ele começa na raiz do catálogo ativo.
+
+Navegue até a raiz do repositório de skills e pressione `s`. O navegador procura o catálogo em `<raiz>/<diretório>/skills`. Ele tenta primeiro o destino ativo, ou `.agents` na primeira execução, e depois `.agents`, `.claude` e `.devin`, nessa ordem. O diretório encontrado passa a ser o destino no projeto. Se a pasta não tiver catálogo, o erro aparece no próprio navegador e você pode escolher outra pasta.
+
+Pastas que contêm um catálogo aparecem com `[catálogo .agents]`, por exemplo. Quando a pasta exibida já é um repositório reconhecido, o cabeçalho mostra `✓ catálogo em .agents/skills`.
+
+| Tecla | Ação |
+| --- | --- |
+| `↑`/`↓`, `j`/`k` | percorrer as pastas |
+| `enter`, `→`, `l` | entrar na pasta destacada |
+| `←`, `h`, `backspace` | subir para a pasta pai |
+| `s` | usar a pasta exibida como raiz do catálogo |
+| `/` | pesquisar pelo nome |
+| `.` | mostrar ou esconder pastas ocultas |
+| `~` | ir para a pasta pessoal |
+| `o` | abrir a janela de seleção de pastas do sistema |
+| `esc` | limpar a pesquisa; fechar o navegador sem alterações |
+| `ctrl+c` | sair |
+
+A tecla `o` só aparece quando a janela do sistema está disponível. No macOS, ela usa `osascript` e fica indisponível em sessões SSH. No Linux, ela usa `zenity` e exige `DISPLAY` ou `WAYLAND_DISPLAY`. A pasta escolhida na janela é salva como se você pressionasse `s`. Enquanto a janela está aberta, `esc` a cancela.
+
+Ao trocar de catálogo, a lista do projeto é recarregada e as marcações ainda não aplicadas são descartadas. A linha de status mostra o catálogo e o destino salvos, e o subtítulo da lista mostra a raiz do catálogo ativo.
+
 ## Adicionando skills ao catálogo com o skills.sh
 
 O comando `add` requer Node.js 22.20 ou superior com `npx` no `PATH`.
@@ -103,6 +128,7 @@ Atalhos principais:
 | `↑`/`↓`, `j`/`k` | percorrer a lista |
 | `space` | selecionar ou desmarcar |
 | `a` | adicionar skill do skills.sh ao catálogo |
+| `c` | escolher ou trocar o catálogo |
 | `enter` | aplicar a pesquisa; abrir ou concluir a confirmação; voltar às skills após aplicar |
 | `y` | aplicar alterações |
 | `esc` | cancelar ou limpar a pesquisa; voltar ou cancelar a operação |

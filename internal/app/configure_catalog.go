@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"slices"
 
 	"github.com/danielpavone/skills-manager/internal/agentdir"
 	"github.com/danielpavone/skills-manager/internal/catalog"
@@ -38,18 +39,62 @@ func (c CatalogConfigurator) SetForTarget(ctx context.Context, catalogPath strin
 	return c.saveFirstReadable(ctx, candidates)
 }
 
+func (c CatalogConfigurator) SetDetected(ctx context.Context, root string, preferred agentdir.Directory) (config.CatalogConfig, error) {
+	candidates, err := detectedCatalogCandidates(root, preferred)
+	if err != nil {
+		return config.CatalogConfig{}, err
+	}
+	readable, readErrs := c.firstReadable(ctx, candidates)
+	if readErrs != nil {
+		return config.CatalogConfig{}, readErrs[0]
+	}
+	return c.save(ctx, readable)
+}
+
 func (c CatalogConfigurator) saveFirstReadable(ctx context.Context, candidates []config.CatalogConfig) (config.CatalogConfig, error) {
-	var readErr error
+	readable, readErrs := c.firstReadable(ctx, candidates)
+	if readErrs != nil {
+		return config.CatalogConfig{}, readErrs[len(readErrs)-1]
+	}
+	return c.save(ctx, readable)
+}
+
+func (c CatalogConfigurator) firstReadable(ctx context.Context, candidates []config.CatalogConfig) (config.CatalogConfig, []error) {
+	readErrs := make([]error, 0, len(candidates))
 	for _, candidate := range candidates {
-		if _, readErr = c.reader.Read(ctx, candidate.CatalogPath); readErr != nil {
+		if _, err := c.reader.Read(ctx, candidate.CatalogPath); err != nil {
+			readErrs = append(readErrs, err)
 			continue
-		}
-		if err := c.store.Save(ctx, candidate); err != nil {
-			return config.CatalogConfig{}, err
 		}
 		return candidate, nil
 	}
-	return config.CatalogConfig{}, readErr
+	return config.CatalogConfig{}, readErrs
+}
+
+func (c CatalogConfigurator) save(ctx context.Context, configured config.CatalogConfig) (config.CatalogConfig, error) {
+	if err := c.store.Save(ctx, configured); err != nil {
+		return config.CatalogConfig{}, err
+	}
+	return configured, nil
+}
+
+func detectedCatalogCandidates(root string, preferred agentdir.Directory) ([]config.CatalogConfig, error) {
+	var candidates []config.CatalogConfig
+	for _, directory := range detectionOrder(preferred) {
+		found, err := catalogConfigCandidates(root, directory)
+		if err != nil {
+			return nil, err
+		}
+		candidates = append(candidates, found...)
+	}
+	return candidates, nil
+}
+
+func detectionOrder(preferred agentdir.Directory) []agentdir.Directory {
+	others := slices.DeleteFunc(agentdir.All(), func(directory agentdir.Directory) bool {
+		return directory == preferred
+	})
+	return append([]agentdir.Directory{preferred}, others...)
 }
 
 func catalogConfigCandidates(catalogPath string, target agentdir.Directory) ([]config.CatalogConfig, error) {

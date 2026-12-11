@@ -44,6 +44,7 @@ type Model struct {
 	catalogAdditions   CatalogAdditions
 	assessmentReloader AssessmentReloader
 	catalogAdd         catalogAddState
+	catalogSwitch      catalogSwitchState
 	listStatus         statusBanner
 }
 
@@ -79,6 +80,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	if updated, cmd, handled := m.handleCatalogAddMsg(msg); handled {
+		return updated, cmd
+	}
+	if updated, cmd, handled := m.handleCatalogSwitchMsg(msg); handled {
 		return updated, cmd
 	}
 	key, ok := msg.(tea.KeyPressMsg)
@@ -124,17 +128,28 @@ func (m Model) updateList(key tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case isKey(key, "ctrl+c"):
 		m.phase = phaseCanceled
 		return m, tea.Quit
+	case m.list.FilterState() == list.Filtering:
+		return m.updateListMessage(key)
 	case m.list.FilterState() == list.FilterApplied && isKey(key, "esc"):
 		return m.updateListMessage(key)
-	case m.list.FilterState() != list.Filtering && isKey(key, "space"):
+	default:
+		return m.updateListAction(key)
+	}
+}
+
+func (m Model) updateListAction(key tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	switch {
+	case isKey(key, "space"):
 		m.toggleCurrent()
 		return m, nil
-	case m.list.FilterState() != list.Filtering && isKey(key, "a"):
+	case isKey(key, "a"):
 		return m.openCatalogAdd()
-	case m.list.FilterState() != list.Filtering && isKey(key, "enter"):
+	case isKey(key, "c"):
+		return m.openCatalogSwitch()
+	case isKey(key, "enter"):
 		m.phase = phaseConfirm
 		return m, nil
-	case m.list.FilterState() != list.Filtering && isCancelKey(key):
+	case isCancelKey(key):
 		m.phase = phaseCanceled
 		return m, tea.Quit
 	default:
@@ -173,6 +188,7 @@ func (m *Model) resize(width, height int) {
 	m.height = maxWidth(height)
 	m.list.SetSize(m.width, listHeight(m.height, m.listStatus.text != ""))
 	m.catalogAdd.resize(m.width, m.height)
+	m.resizeCatalogSwitch()
 }
 
 func (m *Model) toggleCurrent() {
@@ -208,6 +224,9 @@ func (m Model) renderContent() string {
 	if m.isCatalogAddPhase() {
 		return m.renderCatalogAdd()
 	}
+	if m.phase == phaseCatalogSwitch {
+		return m.catalogSwitch.browser.View()
+	}
 	switch m.phase {
 	case phaseConfirm:
 		return m.renderConfirmation()
@@ -230,12 +249,12 @@ func (m Model) renderList() string {
 	if m.list.FilterState() != list.Unfiltered {
 		search = "  " + m.list.FilterInput.View()
 	}
-	help := "  " + m.styles.muted.Render("↑/↓ ou j/k mover • space selecionar • a adicionar • enter revisar • esc/q sair")
+	help := "  " + m.styles.muted.Render("↑/↓ mover • space marcar • a adicionar • c catálogo • enter revisar • q sair")
 	status := renderStatusBanner(m.listStatus, m.styles)
 	if m.height < 12 {
 		return fitViewWidth(compactListLines(title, search, m.list.View(), status, help), m.width)
 	}
-	subtitle := "  " + m.styles.subtitle.Render("Selecione as skills deste projeto")
+	subtitle := "  " + m.styles.subtitle.Render("Selecione as skills deste projeto"+m.catalogSwitch.subtitleSuffix())
 	return fitViewWidth(fullListLines(title, subtitle, search, m.list.View(), status, help), m.width)
 }
 
@@ -344,6 +363,7 @@ type SelectionUI struct {
 	input            io.Reader
 	output           io.Writer
 	catalogAdditions CatalogAdditions
+	catalogSwitch    catalogSwitchOptions
 	windowWidth      int
 	windowHeight     int
 }
@@ -355,7 +375,7 @@ func NewSelectionUI(input io.Reader, output io.Writer) SelectionUI {
 	if output == nil {
 		output = os.Stdout
 	}
-	return SelectionUI{input: input, output: output}
+	return SelectionUI{input: input, output: output, catalogSwitch: catalogSwitchOptions{folders: filesystemFolders{}, homeDir: os.UserHomeDir}}
 }
 
 func (ui SelectionUI) Choose(ctx context.Context, assessments []project.LinkAssessment) (project.Selection, error) {
@@ -388,16 +408,8 @@ func (ui SelectionUI) runSession(ctx context.Context, model Model) (project.Batc
 }
 
 func (ui SelectionUI) run(ctx context.Context, model Model) (Model, error) {
-	options := []tea.ProgramOption{tea.WithContext(ctx), tea.WithInput(ui.input), tea.WithOutput(ui.output)}
-	if ui.windowWidth > 0 && ui.windowHeight > 0 {
-		options = append(options, tea.WithWindowSize(ui.windowWidth, ui.windowHeight))
-	}
-	program := tea.NewProgram(model, options...)
-	final, err := program.Run()
+	final, err := ui.runProgram(ctx, model)
 	if err != nil {
-		if errors.Is(err, tea.ErrProgramKilled) && ctx.Err() != nil {
-			return Model{}, ctx.Err()
-		}
 		return Model{}, err
 	}
 	finalModel, ok := final.(Model)
@@ -405,6 +417,18 @@ func (ui SelectionUI) run(ctx context.Context, model Model) (Model, error) {
 		return Model{}, fmt.Errorf("modelo final inválido %T: esperado tui.Model", final)
 	}
 	return finalModel, nil
+}
+
+func (ui SelectionUI) runProgram(ctx context.Context, model tea.Model) (tea.Model, error) {
+	options := []tea.ProgramOption{tea.WithContext(ctx), tea.WithInput(ui.input), tea.WithOutput(ui.output)}
+	if ui.windowWidth > 0 && ui.windowHeight > 0 {
+		options = append(options, tea.WithWindowSize(ui.windowWidth, ui.windowHeight))
+	}
+	final, err := tea.NewProgram(model, options...).Run()
+	if errors.Is(err, tea.ErrProgramKilled) && ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	return final, err
 }
 
 func assessmentItems(assessments []project.LinkAssessment) []list.Item {

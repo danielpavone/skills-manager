@@ -2,6 +2,7 @@ package agentdir
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -12,6 +13,14 @@ func TestParseAcceptsSupportedAgentDirectories(t *testing.T) {
 		if err != nil || string(directory) != value {
 			t.Fatalf("Parse(%q) = %q, %v", value, directory, err)
 		}
+	}
+}
+
+func TestAllListsDirectoriesInDetectionOrder(t *testing.T) {
+	got := All()
+	want := []Directory{Agents, Claude, Devin}
+	if !slices.Equal(got, want) {
+		t.Fatalf("All() = %v, want %v", got, want)
 	}
 }
 
