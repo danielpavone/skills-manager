@@ -366,7 +366,7 @@ func NewSelectionUI(input io.Reader, output io.Writer) SelectionUI {
 	if output == nil {
 		output = os.Stdout
 	}
-	return SelectionUI{input: input, output: output}
+	return SelectionUI{input: input, output: output, catalogSwitch: catalogSwitchOptions{folders: filesystemFolders{}, homeDir: os.UserHomeDir}}
 }
 
 func (ui SelectionUI) Choose(ctx context.Context, assessments []project.LinkAssessment) (project.Selection, error) {
@@ -399,16 +399,8 @@ func (ui SelectionUI) runSession(ctx context.Context, model Model) (project.Batc
 }
 
 func (ui SelectionUI) run(ctx context.Context, model Model) (Model, error) {
-	options := []tea.ProgramOption{tea.WithContext(ctx), tea.WithInput(ui.input), tea.WithOutput(ui.output)}
-	if ui.windowWidth > 0 && ui.windowHeight > 0 {
-		options = append(options, tea.WithWindowSize(ui.windowWidth, ui.windowHeight))
-	}
-	program := tea.NewProgram(model, options...)
-	final, err := program.Run()
+	final, err := ui.runProgram(ctx, model)
 	if err != nil {
-		if errors.Is(err, tea.ErrProgramKilled) && ctx.Err() != nil {
-			return Model{}, ctx.Err()
-		}
 		return Model{}, err
 	}
 	finalModel, ok := final.(Model)
@@ -416,6 +408,18 @@ func (ui SelectionUI) run(ctx context.Context, model Model) (Model, error) {
 		return Model{}, fmt.Errorf("modelo final inválido %T: esperado tui.Model", final)
 	}
 	return finalModel, nil
+}
+
+func (ui SelectionUI) runProgram(ctx context.Context, model tea.Model) (tea.Model, error) {
+	options := []tea.ProgramOption{tea.WithContext(ctx), tea.WithInput(ui.input), tea.WithOutput(ui.output)}
+	if ui.windowWidth > 0 && ui.windowHeight > 0 {
+		options = append(options, tea.WithWindowSize(ui.windowWidth, ui.windowHeight))
+	}
+	final, err := tea.NewProgram(model, options...).Run()
+	if errors.Is(err, tea.ErrProgramKilled) && ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	return final, err
 }
 
 func assessmentItems(assessments []project.LinkAssessment) []list.Item {

@@ -176,9 +176,7 @@ func runCatalogAddSession(t *testing.T, projectPath, catalogPath string, additio
 	})
 }
 
-type scriptedManage func(ctx context.Context, input io.Reader, output io.Writer) (project.BatchResult, error)
-
-func runScriptedSession(t *testing.T, steps []sessionStep, manage scriptedManage) (project.BatchResult, error, string) {
+func runScriptedSession[T any](t *testing.T, steps []sessionStep, run func(ctx context.Context, input io.Reader, output io.Writer) (T, error)) (T, error, string) {
 	t.Helper()
 	inputReader, inputWriter, err := os.Pipe()
 	if err != nil {
@@ -190,7 +188,7 @@ func runScriptedSession(t *testing.T, steps []sessionStep, manage scriptedManage
 	defer cancel()
 
 	go driveSessionSteps(ctx, inputWriter, output, steps)
-	result, runErr := manage(ctx, inputReader, output)
+	result, runErr := run(ctx, inputReader, output)
 	_ = inputWriter.Close()
 	return result, runErr, output.snapshot()
 }

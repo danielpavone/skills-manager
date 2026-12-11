@@ -3,7 +3,6 @@ package tui
 import (
 	"context"
 	"fmt"
-	"os"
 	"path/filepath"
 
 	tea "charm.land/bubbletea/v2"
@@ -34,7 +33,8 @@ type catalogSwitchState struct {
 }
 
 func (ui SelectionUI) WithCatalogSwitch(switcher CatalogSwitcher, dialog folderdialog.Dialog) SelectionUI {
-	ui.catalogSwitch = catalogSwitchOptions{switcher: switcher, dialog: dialog, folders: filesystemFolders{}, homeDir: os.UserHomeDir}
+	ui.catalogSwitch.switcher = switcher
+	ui.catalogSwitch.dialog = dialog
 	return ui
 }
 
