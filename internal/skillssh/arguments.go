@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/danielpavone/skills-manager/internal/agentdir"
 )
 
 type UsageError struct {
@@ -15,10 +17,22 @@ func (e *UsageError) Error() string {
 }
 
 type AddRequest struct {
-	source    string
-	extras    []string
-	optionEnd int
-	flags     addFlags
+	source       string
+	extras       []string
+	optionEnd    int
+	flags        addFlags
+	catalogAgent string
+}
+
+var catalogAgents = map[agentdir.Directory]string{
+	agentdir.Agents: "codex",
+	agentdir.Claude: "claude-code",
+	agentdir.Devin:  "devin",
+}
+
+func (r AddRequest) ForCatalog(directory agentdir.Directory) AddRequest {
+	r.catalogAgent = catalogAgents[directory]
+	return r
 }
 
 type AddMode uint8
@@ -75,6 +89,8 @@ func (r AddRequest) Arguments() []string {
 	args = append(args, r.extras[:r.optionEnd]...)
 	if r.flags&flagAgent == 0 {
 		args = append(args, "--agent", "codex", "claude-code", "devin")
+	} else if r.catalogAgent != "" {
+		args = append(args, "--agent="+r.catalogAgent)
 	}
 	if r.flags&flagYes == 0 {
 		args = append(args, "-y")

@@ -64,8 +64,9 @@ func (a CatalogAdder) prepareSourceRequest(source string, extraArgs []string) (s
 }
 
 type catalogAddLocation struct {
-	path string
-	root string
+	path      string
+	root      string
+	directory agentdir.Directory
 }
 
 const ErrorCatalogRootUnresolved = "catalog_root_unresolved"
@@ -87,16 +88,17 @@ func (a CatalogAdder) catalogLocation(ctx context.Context) (catalogAddLocation, 
 		return catalogAddLocation{}, err
 	}
 	path := configured.CatalogPath
-	if _, err := agentdir.FromSkillsPath(path); err != nil {
+	directory, err := agentdir.FromSkillsPath(path)
+	if err != nil {
 		return catalogAddLocation{}, &CatalogRootError{
 			Code: ErrorCatalogRootUnresolved, Value: path, Expected: "<raiz>/<.agents|.claude|.devin>/skills",
 		}
 	}
-	return catalogAddLocation{path: path, root: filepath.Dir(filepath.Dir(path))}, nil
+	return catalogAddLocation{path: path, root: filepath.Dir(filepath.Dir(path)), directory: directory}, nil
 }
 
 func (a CatalogAdder) prepareCatalogCommand(ctx context.Context, location catalogAddLocation, request skillssh.AddRequest) (PreparedCatalogAdd, error) {
-	command, err := a.factory.NewCommand(ctx, location.root, request.Arguments())
+	command, err := a.factory.NewCommand(ctx, location.root, request.ForCatalog(location.directory).Arguments())
 	if err != nil {
 		return PreparedCatalogAdd{}, err
 	}
