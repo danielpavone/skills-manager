@@ -44,6 +44,7 @@ type Model struct {
 	catalogAdditions   CatalogAdditions
 	assessmentReloader AssessmentReloader
 	catalogAdd         catalogAddState
+	catalogSwitch      catalogSwitchState
 	listStatus         statusBanner
 }
 
@@ -79,6 +80,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	if updated, cmd, handled := m.handleCatalogAddMsg(msg); handled {
+		return updated, cmd
+	}
+	if updated, cmd, handled := m.handleCatalogSwitchMsg(msg); handled {
 		return updated, cmd
 	}
 	key, ok := msg.(tea.KeyPressMsg)
@@ -131,6 +135,8 @@ func (m Model) updateList(key tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case m.list.FilterState() != list.Filtering && isKey(key, "a"):
 		return m.openCatalogAdd()
+	case m.list.FilterState() != list.Filtering && isKey(key, "c"):
+		return m.openCatalogSwitch()
 	case m.list.FilterState() != list.Filtering && isKey(key, "enter"):
 		m.phase = phaseConfirm
 		return m, nil
@@ -173,6 +179,7 @@ func (m *Model) resize(width, height int) {
 	m.height = maxWidth(height)
 	m.list.SetSize(m.width, listHeight(m.height, m.listStatus.text != ""))
 	m.catalogAdd.resize(m.width, m.height)
+	m.resizeCatalogSwitch()
 }
 
 func (m *Model) toggleCurrent() {
@@ -208,6 +215,9 @@ func (m Model) renderContent() string {
 	if m.isCatalogAddPhase() {
 		return m.renderCatalogAdd()
 	}
+	if m.phase == phaseCatalogSwitch {
+		return m.catalogSwitch.browser.View()
+	}
 	switch m.phase {
 	case phaseConfirm:
 		return m.renderConfirmation()
@@ -230,12 +240,12 @@ func (m Model) renderList() string {
 	if m.list.FilterState() != list.Unfiltered {
 		search = "  " + m.list.FilterInput.View()
 	}
-	help := "  " + m.styles.muted.Render("↑/↓ ou j/k mover • space selecionar • a adicionar • enter revisar • esc/q sair")
+	help := "  " + m.styles.muted.Render("↑/↓ mover • space marcar • a adicionar • c catálogo • enter revisar • q sair")
 	status := renderStatusBanner(m.listStatus, m.styles)
 	if m.height < 12 {
 		return fitViewWidth(compactListLines(title, search, m.list.View(), status, help), m.width)
 	}
-	subtitle := "  " + m.styles.subtitle.Render("Selecione as skills deste projeto")
+	subtitle := "  " + m.styles.subtitle.Render("Selecione as skills deste projeto"+m.catalogSwitch.subtitleSuffix())
 	return fitViewWidth(fullListLines(title, subtitle, search, m.list.View(), status, help), m.width)
 }
 
@@ -344,6 +354,7 @@ type SelectionUI struct {
 	input            io.Reader
 	output           io.Writer
 	catalogAdditions CatalogAdditions
+	catalogSwitch    catalogSwitchOptions
 	windowWidth      int
 	windowHeight     int
 }

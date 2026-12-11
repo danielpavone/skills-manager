@@ -301,3 +301,35 @@ func TestBrowserFitsSmallTerminal(t *testing.T) {
 	}
 	assertContains(t, view, "/repos")
 }
+
+func TestAbbreviateHomeReplacesOnlyTheHomePrefix(t *testing.T) {
+	cases := map[string]string{
+		"/home/alice":              "~",
+		"/home/alice/repos/skills": "~/repos/skills",
+		"/home/alice2/repos":       "/home/alice2/repos",
+		"/srv/skills":              "/srv/skills",
+	}
+	for path, want := range cases {
+		if got := abbreviateHome(path, "/home/alice"); got != want {
+			t.Fatalf("abbreviateHome(%q) = %q, want %q", path, got, want)
+		}
+	}
+	if got := abbreviateHome("/srv/skills", ""); got != "/srv/skills" {
+		t.Fatalf("abbreviateHome without home = %q, want path unchanged", got)
+	}
+}
+
+func TestBrowserKeepsCatalogMarkerVisibleForLongPaths(t *testing.T) {
+	long := "/repos/" + strings.Repeat("deep-folder/", 8) + "skills"
+	tree := FakeFolderLister{children: map[string][]string{long: {}}, catalogs: map[string][]agentdir.Directory{long: {agentdir.Agents}}}
+	deps := catalogBrowserDeps{ctx: context.Background(), folders: tree, confirm: (&FakeCatalogConfirmer{}).confirm, home: "/home/alice"}
+	view := browserView(newCatalogBrowser(deps, long, newViewStyles(), 60, 20))
+	assertLinesFitWidth(t, view, 60)
+	assertContains(t, view, "…")
+	assertContains(t, view, "deep-folder/skills  ✓ catálogo em .agents/skills")
+}
+
+func TestBrowserShowsHomeAsTilde(t *testing.T) {
+	browser := pressBrowserKeys(t, newTestBrowser(&FakeFolderDialog{}, &FakeCatalogConfirmer{}), "~")
+	assertContains(t, browserView(browser), "\n  ~\n")
+}

@@ -167,6 +167,19 @@ func assertSkillManifestAndProjectLink(t *testing.T, projectPath, addedPath stri
 
 func runCatalogAddSession(t *testing.T, projectPath, catalogPath string, additions CatalogAdditions, steps []sessionStep) (project.BatchResult, error, string) {
 	t.Helper()
+	return runScriptedSession(t, steps, func(ctx context.Context, input io.Reader, output io.Writer) (project.BatchResult, error) {
+		store := fixedConfigStore{configured: config.CatalogConfig{CatalogPath: catalogPath, SchemaVersion: config.CurrentSchemaVersion}}
+		selection := NewSelectionUI(input, output).WithCatalogAdditions(additions)
+		selection.windowWidth, selection.windowHeight = 80, 24
+		manager := app.NewManageProject(store, catalog.NewFilesystemReader(), project.NewFilesystemLinks(), selection)
+		return manager.Manage(ctx, projectPath)
+	})
+}
+
+type scriptedManage func(ctx context.Context, input io.Reader, output io.Writer) (project.BatchResult, error)
+
+func runScriptedSession(t *testing.T, steps []sessionStep, manage scriptedManage) (project.BatchResult, error, string) {
+	t.Helper()
 	inputReader, inputWriter, err := os.Pipe()
 	if err != nil {
 		t.Fatalf("os.Pipe() error = %v", err)
@@ -177,11 +190,7 @@ func runCatalogAddSession(t *testing.T, projectPath, catalogPath string, additio
 	defer cancel()
 
 	go driveSessionSteps(ctx, inputWriter, output, steps)
-	store := fixedConfigStore{configured: config.CatalogConfig{CatalogPath: catalogPath, SchemaVersion: config.CurrentSchemaVersion}}
-	selection := NewSelectionUI(inputReader, output).WithCatalogAdditions(additions)
-	selection.windowWidth, selection.windowHeight = 80, 24
-	manager := app.NewManageProject(store, catalog.NewFilesystemReader(), project.NewFilesystemLinks(), selection)
-	result, runErr := manager.Manage(ctx, projectPath)
+	result, runErr := manage(ctx, inputReader, output)
 	_ = inputWriter.Close()
 	return result, runErr, output.snapshot()
 }

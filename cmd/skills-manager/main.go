@@ -4,11 +4,14 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/exec"
+	"runtime"
 
 	"github.com/danielpavone/skills-manager/internal/app"
 	"github.com/danielpavone/skills-manager/internal/catalog"
 	"github.com/danielpavone/skills-manager/internal/cli"
 	"github.com/danielpavone/skills-manager/internal/config"
+	"github.com/danielpavone/skills-manager/internal/folderdialog"
 	"github.com/danielpavone/skills-manager/internal/project"
 	"github.com/danielpavone/skills-manager/internal/skillssh"
 	"github.com/danielpavone/skills-manager/internal/tui"
@@ -35,7 +38,8 @@ func runCLI(store config.JSONStore, projectPath string) int {
 	configurator := app.NewCatalogConfigurator(store, reader)
 	links := project.NewFilesystemLinks()
 	add := app.NewCatalogAdder(store, reader, skillssh.ExecFactory{}, projectPath, os.UserHomeDir)
-	selection := tui.NewSelectionUI(os.Stdin, os.Stdout).WithCatalogAdditions(add)
+	dialog := folderdialog.New(os.Getenv, exec.LookPath, runtime.GOOS, folderdialog.ExecRunner{})
+	selection := tui.NewSelectionUI(os.Stdin, os.Stdout).WithCatalogAdditions(add).WithCatalogSwitch(configurator, dialog)
 	manager := app.NewManageProject(store, reader, links, selection)
 	runner := cli.NewRunnerWithProject(configurator, manager, projectPath, version, os.Stdout, os.Stderr).WithCatalogAdd(add, os.Stdin)
 	return runner.Run(context.Background(), os.Args[1:])

@@ -3,6 +3,7 @@ package tui
 import (
 	"fmt"
 	"io"
+	"path/filepath"
 	"strings"
 
 	"charm.land/bubbles/v2/list"
@@ -78,11 +79,37 @@ func (b catalogBrowser) headline() string {
 }
 
 func (b catalogBrowser) location() string {
-	line := "  " + b.styles.subtitle.Render(b.dir)
-	if len(b.dirCatalogs) == 0 {
+	marker := ""
+	if len(b.dirCatalogs) > 0 {
+		marker = "  ✓ catálogo em " + joinDirectories(b.dirCatalogs, "/skills")
+	}
+	path := fitPathLeft(abbreviateHome(b.dir, b.deps.home), b.width-2-ansi.StringWidth(marker))
+	line := "  " + b.styles.subtitle.Render(path)
+	if marker == "" {
 		return line
 	}
-	return line + "  " + b.styles.install.Render("✓ catálogo em "+joinDirectories(b.dirCatalogs, "/skills"))
+	return line + b.styles.install.Render(marker)
+}
+
+func abbreviateHome(path, home string) string {
+	if home == "" || home == string(filepath.Separator) {
+		return path
+	}
+	if path == home {
+		return "~"
+	}
+	if rest, ok := strings.CutPrefix(path, home+string(filepath.Separator)); ok {
+		return "~" + string(filepath.Separator) + rest
+	}
+	return path
+}
+
+func fitPathLeft(path string, width int) string {
+	overflow := ansi.StringWidth(path) - max(width, 1)
+	if overflow <= 0 {
+		return path
+	}
+	return ansi.TruncateLeft(path, overflow+1, "…")
 }
 
 func (b catalogBrowser) body() string {
