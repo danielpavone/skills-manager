@@ -40,6 +40,12 @@ func TestChooseCatalogRootReturnsCanceledOnCtrlC(t *testing.T) {
 	}
 }
 
+func TestChooseCatalogRootHintFitsEightyColumns(t *testing.T) {
+	steps := []sessionStep{{waitFor: "pressione s", send: "\x03"}}
+	_, _, rendered := runCatalogChooser(t, t.TempDir(), &FakeCatalogConfirmer{}, steps)
+	assertContains(t, rendered, firstRunHint)
+}
+
 func TestCatalogChooserEscQuitsAsCanceled(t *testing.T) {
 	chooser := catalogChooserModel{browser: newTestBrowser(&FakeFolderDialog{}, &FakeCatalogConfirmer{})}
 	final, cmd := chooser.Update(keyPress("esc"))

@@ -9,7 +9,7 @@ import (
 	"github.com/danielpavone/skills-manager/internal/config"
 )
 
-const firstRunHint = "nenhum catálogo configurado: navegue até a raiz do repositório de skills e pressione s"
+const firstRunHint = "nenhum catálogo configurado: navegue até a raiz do repositório e pressione s"
 
 type catalogChooserModel struct {
 	browser catalogBrowser
