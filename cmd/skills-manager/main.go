@@ -41,6 +41,8 @@ func runCLI(store config.JSONStore, projectPath string) int {
 	dialog := folderdialog.New(os.Getenv, exec.LookPath, runtime.GOOS, folderdialog.ExecRunner{})
 	selection := tui.NewSelectionUI(os.Stdin, os.Stdout).WithCatalogAdditions(add).WithCatalogSwitch(configurator, dialog)
 	manager := app.NewManageProject(store, reader, links, selection)
-	runner := cli.NewRunnerWithProject(configurator, manager, projectPath, version, os.Stdout, os.Stderr).WithCatalogAdd(add, os.Stdin)
+	runner := cli.NewRunnerWithProject(configurator, manager, projectPath, version, os.Stdout, os.Stderr).
+		WithCatalogAdd(add, os.Stdin).
+		WithCatalogRootChooser(selection, os.UserHomeDir)
 	return runner.Run(context.Background(), os.Args[1:])
 }

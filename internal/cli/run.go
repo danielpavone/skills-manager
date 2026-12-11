@@ -22,6 +22,8 @@ const (
 type Runner struct {
 	catalog     app.CatalogConfigurator
 	catalogAdd  CatalogAddUseCase
+	rootChooser CatalogRootChooser
+	homeDir     func() (string, error)
 	project     ProjectUseCase
 	projectPath string
 	version     string
@@ -71,7 +73,7 @@ func (r Runner) runProject(ctx context.Context) int {
 	if r.project == nil {
 		return r.writeError("gerenciamento de projeto indisponível: SelectionUI configurada no composition root")
 	}
-	result, err := r.project.Manage(ctx, r.projectPath)
+	result, err := r.manageProject(ctx)
 	if err != nil {
 		return r.writeProjectError(err)
 	}
