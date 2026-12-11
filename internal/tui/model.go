@@ -128,19 +128,28 @@ func (m Model) updateList(key tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case isKey(key, "ctrl+c"):
 		m.phase = phaseCanceled
 		return m, tea.Quit
+	case m.list.FilterState() == list.Filtering:
+		return m.updateListMessage(key)
 	case m.list.FilterState() == list.FilterApplied && isKey(key, "esc"):
 		return m.updateListMessage(key)
-	case m.list.FilterState() != list.Filtering && isKey(key, "space"):
+	default:
+		return m.updateListAction(key)
+	}
+}
+
+func (m Model) updateListAction(key tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	switch {
+	case isKey(key, "space"):
 		m.toggleCurrent()
 		return m, nil
-	case m.list.FilterState() != list.Filtering && isKey(key, "a"):
+	case isKey(key, "a"):
 		return m.openCatalogAdd()
-	case m.list.FilterState() != list.Filtering && isKey(key, "c"):
+	case isKey(key, "c"):
 		return m.openCatalogSwitch()
-	case m.list.FilterState() != list.Filtering && isKey(key, "enter"):
+	case isKey(key, "enter"):
 		m.phase = phaseConfirm
 		return m, nil
-	case m.list.FilterState() != list.Filtering && isCancelKey(key):
+	case isCancelKey(key):
 		m.phase = phaseCanceled
 		return m, tea.Quit
 	default:
