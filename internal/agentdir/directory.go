@@ -13,6 +13,10 @@ const (
 	Devin  Directory = ".devin"
 )
 
+func All() []Directory {
+	return []Directory{Agents, Claude, Devin}
+}
+
 func Parse(value string) (Directory, error) {
 	directory := Directory(value)
 	if directory == Agents || directory == Claude || directory == Devin {
