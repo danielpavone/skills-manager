@@ -170,3 +170,19 @@ func TestCatalogAdderReportsFactoryAndRunFailures(t *testing.T) {
 		t.Fatalf("Finish error = %v, reads = %q, want wrapped process failure before catalog read", err, reader.paths)
 	}
 }
+
+func TestCatalogAdderKeepsCatalogAgentWhenAgentIsExplicit(t *testing.T) {
+	catalogAgents := map[agentdir.Directory]string{agentdir.Agents: "codex", agentdir.Claude: "claude-code", agentdir.Devin: "devin"}
+	for directory, catalogAgent := range catalogAgents {
+		path := agentdir.SkillsPath(t.TempDir(), directory)
+		factory := &FakeSkillsCommandFactory{command: &FakePreparedSkillsCommand{}}
+		adder := NewCatalogAdder(catalogAddStore(path), &FakeCatalogReader{}, factory, "", nil)
+		if _, err := adder.Prepare(t.Context(), "owner/repo", []string{"--agent", "cursor", "--skill", "nova"}); err != nil {
+			t.Fatal(err)
+		}
+		want := []string{"skills", "add", "owner/repo", "--agent", "cursor", "--skill", "nova", "--agent=" + catalogAgent, "-y"}
+		if !slices.Equal(factory.args, want) {
+			t.Errorf("catalog %s: args = %q, want %q", directory, factory.args, want)
+		}
+	}
+}
