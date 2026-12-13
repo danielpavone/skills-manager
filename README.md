@@ -14,6 +14,17 @@ O instalador baixa o arquivo compactado e `skills-manager_checksums.txt` por HTT
 
 O instalador aceita `SKILLS_MANAGER_REPO`, `SKILLS_MANAGER_VERSION`, `SKILLS_MANAGER_INSTALL_DIR` e `SKILLS_MANAGER_DOWNLOAD_BASE_URL` para releases alternativas. A URL-base deve ser HTTPS fora dos testes.
 
+## Consulta rápida
+
+Use `skills-manager --help` para ver os comandos. Com um catálogo configurado, consulte os vínculos na raiz de qualquer projeto sem abrir a interface ou escrever arquivos.
+
+```sh
+skills-manager status
+skills-manager status --json
+```
+
+A consulta inclui uma entrada por skill do catálogo ativo. O JSON é uma lista com `skill` (nome e caminho de origem), `link_path`, `state` e `actual_target`. Os estados são `installed`, `absent`, `broken`, `wrong_target` e `conflict`. Uma consulta bem-sucedida retorna zero mesmo quando há conflitos. Sem catálogo, o comando retorna 1 e orienta a configuração pela saída de erro.
+
 ## Configuração inicial
 
 Informe a raiz do repositório de skills com `config set` ou escolha a pasta na TUI, como descrito em [Escolher o catálogo na TUI](#escolher-o-catálogo-na-tui). Cada skill deve ser uma pasta contendo um `SKILL.md` legível:
@@ -127,12 +138,16 @@ Atalhos principais:
 | `/` | pesquisar pelo nome |
 | `↑`/`↓`, `j`/`k` | percorrer a lista |
 | `space` | selecionar ou desmarcar |
+| `+` / `-` | marcar ou desmarcar todas as skills editáveis do filtro, em todas as páginas |
+| `u` | restaurar a seleção do projeto inteiro, inclusive fora do filtro, antes de aplicar |
 | `a` | adicionar skill do skills.sh ao catálogo |
 | `c` | escolher ou trocar o catálogo |
 | `enter` | aplicar a pesquisa; abrir ou concluir a confirmação; voltar às skills após aplicar |
 | `y` | aplicar alterações |
 | `esc` | cancelar ou limpar a pesquisa; voltar ou cancelar a operação |
 | `q`, `ctrl+c` | sair |
+
+Sem filtro, `+` e `-` atuam no catálogo inteiro. O cabeçalho mostra quantas instalações e remoções estão pendentes. Na confirmação e no resultado, use `↑` e `↓` para rolar listas longas.
 
 Durante a pesquisa, `enter` aplica o filtro e retorna à navegação. Depois de selecionar uma skill filtrada, pressione `esc` para limpar a pesquisa e voltar à lista completa; as seleções já feitas são preservadas.
 

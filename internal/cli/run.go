@@ -59,13 +59,17 @@ func (r Runner) Run(ctx context.Context, args []string) int {
 		return r.runProject(ctx)
 	}
 	switch args[0] {
+	case "help", "-h", "--help":
+		return r.writeHelp(args)
+	case "status":
+		return r.runStatus(ctx, args[1:])
 	case "add":
 		return r.runAdd(ctx, args[1:])
 	case "config":
 		return r.runConfig(ctx, args[1:])
 	default:
 		fmt.Fprintf(r.errorOutput, "skills-manager: comando desconhecido %q\n", args[0])
-		return r.writeUsage(configUsage())
+		return r.writeUsage(helpText)
 	}
 }
 
@@ -168,4 +172,12 @@ func (r Runner) writeError(message string) int {
 func (r Runner) writeUsage(message string) int {
 	fmt.Fprintf(r.errorOutput, "skills-manager: %s\n", message)
 	return UsageExitCode
+}
+
+func (r Runner) writeHelp(args []string) int {
+	if len(args) != 1 {
+		return r.writeUsage(fmt.Sprintf("argumentos %q inválidos, esperado skills-manager --help", args[1:]))
+	}
+	fmt.Fprintln(r.output, helpText)
+	return SuccessExitCode
 }

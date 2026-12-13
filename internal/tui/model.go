@@ -35,6 +35,7 @@ type Model struct {
 	phase              phase
 	width              int
 	height             int
+	scrollRow          int
 	result             project.BatchResult
 	resultErr          error
 	runContext         context.Context
@@ -96,6 +97,9 @@ func (m Model) updateKey(key tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.phase == phaseList {
 		return m.updateList(key)
 	}
+	if (m.phase == phaseConfirm || m.phase == phaseSummary) && m.scrollReport(key) {
+		return m, nil
+	}
 	if m.phase == phaseConfirm {
 		return m.updateConfirmation(key)
 	}
@@ -137,26 +141,6 @@ func (m Model) updateList(key tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 }
 
-func (m Model) updateListAction(key tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	switch {
-	case isKey(key, "space"):
-		m.toggleCurrent()
-		return m, nil
-	case isKey(key, "a"):
-		return m.openCatalogAdd()
-	case isKey(key, "c"):
-		return m.openCatalogSwitch()
-	case isKey(key, "enter"):
-		m.phase = phaseConfirm
-		return m, nil
-	case isCancelKey(key):
-		m.phase = phaseCanceled
-		return m, tea.Quit
-	default:
-		return m.updateListMessage(key)
-	}
-}
-
 func (m Model) updateConfirmation(key tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if isConfirmKey(key) {
 		if m.apply != nil {
@@ -169,6 +153,7 @@ func (m Model) updateConfirmation(key tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			m.phase = phaseApplying
 			return m, m.applySelection(selection)
 		}
+		m.scrollRow = 0
 		m.phase = phaseSummary
 		return m, tea.Quit
 	}
@@ -186,6 +171,9 @@ func (m Model) updateConfirmation(key tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 func (m *Model) resize(width, height int) {
 	m.width = maxWidth(width)
 	m.height = maxWidth(height)
+	if m.phase == phaseConfirm || m.phase == phaseSummary {
+		m.scrollRow = min(m.scrollRow, m.maxScroll())
+	}
 	m.list.SetSize(m.width, listHeight(m.height, m.listStatus.text != ""))
 	m.catalogAdd.resize(m.width, m.height)
 	m.resizeCatalogSwitch()
@@ -193,13 +181,10 @@ func (m *Model) resize(width, height int) {
 
 func (m *Model) toggleCurrent() {
 	item, ok := m.list.SelectedItem().(skillItem)
-	if !ok || !isMutable(item.assessment.State) {
+	if !ok {
 		return
 	}
-	name := item.assessment.Skill.Name
-	next := !m.selected[name]
-	m.selected[name] = next
-	m.recordUserChoice(name, item.assessment.State, next)
+	m.setChoice(item.assessment, !m.selected[item.assessment.Skill.Name])
 }
 
 func (m *Model) recordUserChoice(name string, state project.LinkState, selected bool) {
@@ -228,12 +213,11 @@ func (m Model) renderContent() string {
 		return m.catalogSwitch.browser.View()
 	}
 	switch m.phase {
-	case phaseConfirm:
-		return m.renderConfirmation()
+	case phaseConfirm, phaseSummary:
+		return m.fitReport(m.reportLines())
 	case phaseApplying:
 		return fitViewWidth([]string{"", "  " + m.styles.title.Render("aplicando alterações..."), ""}, m.width)
-	case phaseSummary:
-		return m.renderResult()
+
 	case phaseError:
 		return fitViewWidth([]string{"", "  " + m.styles.title.Render("falha ao aplicar alterações"), "", "  " + m.resultErr.Error(), "", "  " + m.styles.muted.Render("q/esc sair")}, m.width)
 	case phaseCanceled:
@@ -243,31 +227,16 @@ func (m Model) renderContent() string {
 	}
 }
 
-func (m Model) renderList() string {
-	title := "  " + m.styles.title.Render("skills-manager")
-	search := "  " + m.styles.muted.Render("pressione / para pesquisar")
-	if m.list.FilterState() != list.Unfiltered {
-		search = "  " + m.list.FilterInput.View()
-	}
-	help := "  " + m.styles.muted.Render("↑/↓ mover • space marcar • a adicionar • c catálogo • enter revisar • q sair")
-	status := renderStatusBanner(m.listStatus, m.styles)
-	if m.height < 12 {
-		return fitViewWidth(compactListLines(title, search, m.list.View(), status, help), m.width)
-	}
-	subtitle := "  " + m.styles.subtitle.Render("Selecione as skills deste projeto"+m.catalogSwitch.subtitleSuffix())
-	return fitViewWidth(fullListLines(title, subtitle, search, m.list.View(), status, help), m.width)
-}
-
-func (m Model) renderConfirmation() string {
+func (m Model) confirmationLines() []string {
 	installNames, removeNames, err := confirmationSkillNames(m.assessments, m.selected)
 	if err != nil {
-		return fitViewWidth([]string{m.styles.title.Render("confirmar alterações"), err.Error()}, m.width)
+		return []string{"", m.styles.title.Render("confirmar alterações"), err.Error(), "esc voltar"}
 	}
 	installBlock := formatConfirmationGroup("Instalar", "+", installNames, m.styles.install)
 	removeBlock := formatConfirmationGroup("Remover", "-", removeNames, m.styles.remove)
 	locked := "  " + m.styles.warning.Render(fmt.Sprintf("Conflitos bloqueados (%d)", countLocked(m.assessments)))
 	lines := []string{"", "  " + m.styles.title.Render("confirmar alterações"), "  " + m.styles.subtitle.Render("Revise o que será alterado antes de continuar"), "", installBlock, "", removeBlock, "", locked, "", "  " + m.styles.muted.Render("enter confirmar • esc voltar • q cancelar")}
-	return fitViewWidth(lines, m.width)
+	return lines
 }
 
 func confirmationSkillNames(assessments []project.LinkAssessment, selected map[string]bool) ([]string, []string, error) {
@@ -325,6 +294,7 @@ func (m Model) Selection() (project.Selection, error) {
 
 func (m Model) SetSummary(result project.BatchResult) Model {
 	m.result = result
+	m.scrollRow = 0
 	m.phase = phaseSummary
 	return m
 }

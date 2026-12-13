@@ -8,7 +8,7 @@ import (
 	"github.com/danielpavone/skills-manager/internal/project"
 )
 
-func (m Model) renderResult() string {
+func (m Model) resultLines() []string {
 	title := "operação concluída com sucesso"
 	if m.result.HasFailures {
 		title = "operação concluída com falhas"
@@ -16,7 +16,7 @@ func (m Model) renderResult() string {
 	lines := []string{"", "  " + m.styles.title.Render(title), "  " + m.styles.subtitle.Render(resultSubtitle(m.result)), ""}
 	lines = append(lines, resultSections(m.result, m.styles)...)
 	lines = append(lines, "", "  "+m.styles.muted.Render("enter voltar às skills • q/esc sair"))
-	return fitViewWidth(lines, m.width)
+	return lines
 }
 
 func resultSubtitle(result project.BatchResult) string {

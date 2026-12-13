@@ -70,8 +70,10 @@ func formatSkillLine(item skillItem, selected, focused bool, styles viewStyles) 
 	if focused {
 		prefix = styles.focused.Render("> ")
 	}
-	if selected {
-		marker = styles.selected.Render(marker)
+	if marker == "[-]" {
+		marker = styles.remove.Render(marker)
+	} else if selected {
+		marker = styles.install.Render(marker)
 	}
 	if !isMutable(item.assessment.State) {
 		marker = styles.warning.Render(marker)
@@ -87,16 +89,16 @@ func itemMarkerAndState(assessment project.LinkAssessment, selected bool) (strin
 	switch assessment.State {
 	case project.LinkInstalled:
 		if selected {
-			return "[x]", "installed / keep"
+			return "[x]", assessment.State.Label()
 		}
-		return "[ ]", "installed / remove"
+		return "[-]", "remover"
 	case project.LinkAbsent:
 		if selected {
-			return "[+]", "absent / install"
+			return "[+]", "instalar"
 		}
-		return "[ ]", "absent"
+		return "[ ]", assessment.State.Label()
 	default:
-		return "[!]", string(assessment.State) + " / locked"
+		return "[!]", assessment.State.Label() + " • bloqueada"
 	}
 }
 

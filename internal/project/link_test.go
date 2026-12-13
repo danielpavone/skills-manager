@@ -133,3 +133,18 @@ func assessmentStates(assessments []LinkAssessment) []LinkState {
 	}
 	return states
 }
+
+func TestLinkStatePortugueseLabels(t *testing.T) {
+	for state, want := range map[LinkState]string{
+		LinkInstalled:   "instalada",
+		LinkAbsent:      "disponível",
+		LinkConflict:    "arquivo ou pasta existente",
+		LinkBroken:      "link quebrado",
+		LinkWrongTarget: "link para outra origem",
+		"invalid":       "estado desconhecido",
+	} {
+		if state.Label() != want {
+			t.Errorf("Label(%q)=%q, want %q", state, state.Label(), want)
+		}
+	}
+}

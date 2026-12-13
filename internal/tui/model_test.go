@@ -22,8 +22,8 @@ func TestModelStartsWithInstalledSkillsSelectedAndConflictsLocked(t *testing.T) 
 		t.Fatalf("initial selection = %#v, want only installed", model.selected)
 	}
 	view := model.View().Content
-	assertContains(t, view, "installed / keep")
-	assertContains(t, view, "wrong_target / locked")
+	assertContains(t, view, "instalada")
+	assertContains(t, view, "link para outra origem • bloqueada")
 	assertContains(t, view, "[!]")
 }
 
@@ -210,7 +210,7 @@ func TestModelSummaryReturnsToUpdatedSkillList(t *testing.T) {
 	if model.phase != phaseList {
 		t.Fatalf("phase after summary enter = %q, want list", model.phase)
 	}
-	assertContains(t, ansi.Strip(model.View().Content), "installed / keep")
+	assertContains(t, ansi.Strip(model.View().Content), "instalada")
 	if model.list.FilterState() != list.Unfiltered {
 		t.Fatalf("filter state = %v, want reset list", model.list.FilterState())
 	}

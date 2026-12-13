@@ -45,7 +45,7 @@ func NewManageProject(store ConfigStore, reader CatalogReader, links ProjectLink
 }
 
 func (m ManageProject) Manage(ctx context.Context, projectPath string) (project.BatchResult, error) {
-	assessments, err := m.inspectProject(ctx, projectPath)
+	assessments, err := m.InspectProject(ctx, projectPath)
 	if err != nil {
 		return project.BatchResult{}, err
 	}
@@ -92,7 +92,7 @@ func (m ManageProject) sessionApplier(projectPath string, current *[]project.Lin
 
 func (m ManageProject) sessionReloader(projectPath string, current *[]project.LinkAssessment) func(context.Context) ([]project.LinkAssessment, error) {
 	return func(reloadCtx context.Context) ([]project.LinkAssessment, error) {
-		reloaded, err := m.inspectProject(reloadCtx, projectPath)
+		reloaded, err := m.InspectProject(reloadCtx, projectPath)
 		if err != nil {
 			return nil, err
 		}
@@ -108,7 +108,7 @@ func (m ManageProject) applySelection(ctx context.Context, projectPath string, a
 	return project.DescribeConflicts(m.links.Apply(ctx, projectPath, changes), assessments), nil
 }
 
-func (m ManageProject) inspectProject(ctx context.Context, projectPath string) ([]project.LinkAssessment, error) {
+func (m ManageProject) InspectProject(ctx context.Context, projectPath string) ([]project.LinkAssessment, error) {
 	configured, err := m.store.Load(ctx)
 	if err != nil {
 		return nil, err

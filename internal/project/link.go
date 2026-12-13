@@ -241,3 +241,20 @@ func contextError(ctx context.Context) error {
 		return nil
 	}
 }
+
+func (state LinkState) Label() string {
+	switch state {
+	case LinkAbsent:
+		return "disponível"
+	case LinkInstalled:
+		return "instalada"
+	case LinkBroken:
+		return "link quebrado"
+	case LinkWrongTarget:
+		return "link para outra origem"
+	case LinkConflict:
+		return "arquivo ou pasta existente"
+	default:
+		return "estado desconhecido"
+	}
+}
