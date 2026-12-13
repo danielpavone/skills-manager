@@ -1,5 +1,7 @@
 # skills-manager
 
+[Site e demonstração](https://danielpavone.github.io/skills-manager/) · [Baixar a última versão](https://github.com/danielpavone/skills-manager/releases/latest)
+
 CLI em Go para selecionar skills de um catálogo local e disponibilizá-las no projeto por links simbólicos em `.agents/skills`, `.claude/skills` ou `.devin/skills`. O catálogo continua sendo a fonte de verdade: alterações feitas na origem aparecem nos projetos vinculados sem reinstalação.
 
 ## Instalação
@@ -174,3 +176,7 @@ sh scripts/install_test.sh
 ```
 
 O workflow de CI executa os testes em runners Linux e macOS. Releases são publicadas pelo GoReleaser quando uma tag `v*` é enviada; o WSL2 reutiliza o artefato e o instalador Linux.
+
+## Página de divulgação
+
+O GitHub Pages publica a pasta `docs/` da `main`. Não há etapa de build. Para testar a demonstração com Node.js 22 ou superior, execute `node --test scripts/demo.test.mjs`. Para visualizar a página, execute `python3 -m http.server --directory docs 8080` e abra [localhost:8080](http://localhost:8080).

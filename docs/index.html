@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>skills-manager — Um catálogo. Vários projetos.</title>
+    <meta
+      name="description"
+      content="Gerencie skills do Codex, Claude Code e Devin pelo terminal. Vincule um catálogo local a vários projetos e mantenha as skills em dia."
+    />
+    <meta name="theme-color" content="#090910" />
+    <link rel="canonical" href="https://danielpavone.github.io/skills-manager/" />
+    <meta property="og:title" content="skills-manager — Um catálogo. Vários projetos." />
+    <meta
+      property="og:description"
+      content="Escolha as skills de cada projeto e atualize todas na origem. CLI de código aberto para macOS, Linux e WSL2."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://danielpavone.github.io/skills-manager/" />
+    <meta property="og:image" content="https://danielpavone.github.io/skills-manager/social.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="mark.svg" />
+    <link rel="preload" href="geist.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="style.css" />
+    <script src="demo.js" defer></script>
+  </head>
+  <body>
+    <svg style="display:none" xmlns="http://www.w3.org/2000/svg">
+      <symbol id="arrow" viewBox="0 0 24 24"><path d="M5 19 19 5M5 5h14v14" /></symbol>
+      <symbol id="copy" viewBox="0 0 24 24">
+        <rect x="8" y="8" width="13" height="13" rx="2" />
+        <path d="M15 5V3H3v12h2" />
+      </symbol>
+    </svg>
+    <header>
+      <nav class="wrap" aria-label="Principal">
+        <a class="brand" href="./"><img src="mark.svg" width="35" height="35" alt="" />skills-manager</a>
+        <a href="#demo">Demonstração</a><a href="#recursos">Recursos</a><a href="#instalar">Instalação</a>
+        <a class="github btn" href="https://github.com/danielpavone/skills-manager">
+          <svg viewBox="0 0 24 24" aria-hidden="true" style="fill: currentColor; stroke: none">
+            <path
+              d="M12 .5A12 12 0 0 0 8.2 23.9c.6.1.8-.3.8-.6v-2.2c-3.3.7-4-1.4-4-1.4-.5-1.4-1.3-1.8-1.3-1.8-1.1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1.1 1.9 2.8 1.4 3.5 1.1.1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.3-3.2-.1-.3-.6-1.5.1-3.2 0 0 1-.3 3.3 1.2a11 11 0 0 1 6 0c2.3-1.5 3.3-1.2 3.3-1.2.7 1.7.2 2.9.1 3.2.8.8 1.3 1.9 1.3 3.2 0 4.6-2.8 5.6-5.5 5.9.5.4.8 1.1.8 2.2v3.2c0 .3.2.7.8.6A12 12 0 0 0 12 .5Z"
+            />
+          </svg>
+          GitHub<svg aria-hidden="true"><use href="#arrow" /></svg
+        ></a>
+      </nav>
+    </header>
+    <main>
+      <section class="hero">
+        <div class="wrap split">
+          <div class="pitch">
+            <a class="release" href="https://github.com/danielpavone/skills-manager/releases/tag/v0.5.0"
+              ><i></i>v0.5.0 <span>Notas da versão</span><svg aria-hidden="true"><path d="m7 4 4 4-4 4" /></svg
+            ></a>
+            <h1>Um catálogo.<br /><em>Vários projetos.</em></h1>
+            <p>
+              Gerencie as skills do Codex, Claude Code e Devin pelo terminal. Atualize uma vez e todos os
+              projetos vinculados recebem a mudança.
+            </p>
+            <div class="actions">
+              <a class="btn primary" href="#instalar"
+                ><svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5" /></svg
+                >Instalar agora</a
+              >
+              <a class="btn" href="#demo"
+                ><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4v16l14-8z" /></svg>Ver demo</a
+              >
+            </div>
+            <div class="systems">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 5 7 7-7 7M13 19h8" /></svg>macOS
+              <b>·</b> Linux <b>·</b> WSL2
+            </div>
+          </div>
+          <img
+            class="catalog"
+            src="catalog.svg"
+            width="660"
+            height="530"
+            alt="Um catálogo central se conecta às pastas .agents, .claude e .devin."
+          />
+        </div>
+      </section>
+      <section id="demo" class="wrap split block">
+        <div>
+          <div class="eyebrow">Demonstração interativa</div>
+          <h2>Escolha as skills<br />do seu projeto.</h2>
+          <p>Marque as skills que deseja vincular e revise as mudanças. Esta simulação roda só no navegador.</p>
+          <p class="hint">No terminal, use <kbd>espaço</kbd> para marcar e <kbd>enter</kbd> para revisar.</p>
+        </div>
+        <div class="terminal">
+          <div class="bar">
+            <span aria-hidden="true"></span>~/projetos/api<button
+              id="reset"
+              title="Reiniciar demonstração"
+              aria-label="Reiniciar demonstração"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5v6h6M4 11a8 8 0 1 1 1 6" /></svg>
+            </button>
+          </div>
+          <form id="sandbox">
+            <div class="prompt"><strong>❯</strong> skills-manager</div>
+            <div id="choices">
+              <label><input type="checkbox" checked data-installed />code-review<small>instalada</small></label>
+              <label><input type="checkbox" checked />api-design<small>instalar</small></label>
+              <label><input type="checkbox" />test-driven-development<small>disponível</small></label>
+              <label><input type="checkbox" />git-workflow<small>disponível</small></label>
+            </div>
+            <div id="report" aria-live="polite" hidden></div>
+            <div class="controls">
+              <output id="total"></output><button type="button" id="back" hidden>Voltar</button
+              ><button id="advance">Revisar →</button>
+            </div>
+          </form>
+          <noscript>Ative o JavaScript para simular as alterações.</noscript>
+        </div>
+      </section>
+      <section id="recursos" class="block">
+        <div class="wrap">
+          <div class="eyebrow">Recursos</div>
+          <h2>Do catálogo ao projeto</h2>
+          <div class="features">
+            <article>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h7l2 3h9v12H3zM7 3h14v2" /></svg>
+              <h3>Seu catálogo local</h3>
+              <p>
+                Escolha uma pasta com suas skills ou acrescente outras do skills.sh com a tecla <kbd>a</kbd>.
+              </p>
+            </article>
+            <article>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="m9 15 6-6m-4-3 2-2a5 5 0 0 1 7 7l-3 3m-4 4-2 2a5 5 0 0 1-7-7l3-3" />
+              </svg>
+              <h3>Links simbólicos</h3>
+              <p>
+                Edite o SKILL.md na origem. Remover um vínculo mantém o original e a ferramenta preserva
+                arquivos em conflito.
+              </p>
+            </article>
+            <article>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="2" y="4" width="20" height="16" rx="3" />
+                <path d="m6 9 3 3-3 3m6 0h5" />
+              </svg>
+              <h3>Consulta rápida</h3>
+              <p>
+                Veja o estado dos vínculos com <code>skills-manager status</code>. Adicione
+                <code>--json</code> para usar o resultado em scripts.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+      <section class="wrap block" id="instalar">
+        <div class="eyebrow">Instalação</div>
+        <h2>Comece pelo terminal</h2>
+        <p>Execute no macOS, Linux ou WSL2. O instalador verifica o SHA-256 do pacote.</p>
+        <div class="command">
+          <code id="install"
+            >curl -fsSL https://github.com/danielpavone/skills-manager/releases/latest/download/install.sh | sh</code
+          ><button class="btn" id="clipboard">
+            <svg aria-hidden="true"><use href="#copy" /></svg><span aria-live="polite">Copiar</span>
+          </button>
+        </div>
+        <p>
+          Na raiz do seu projeto, execute <code>skills-manager</code>. Selecione a raiz de um catálogo com pelo
+          menos uma skill em <code>.agents/skills/nome/SKILL.md</code> e pressione <kbd>s</kbd>.
+        </p>
+        <div class="links">
+          <a href="https://github.com/danielpavone/skills-manager#configuração-inicial"
+            >Ler documentação <svg aria-hidden="true"><use href="#arrow" /></svg></a
+          ><a href="https://github.com/danielpavone/skills-manager/releases/latest"
+            >Baixar manualmente <svg aria-hidden="true"><use href="#arrow" /></svg
+          ></a>
+        </div>
+      </section>
+    </main>
+    <footer>
+      <div class="wrap">
+        <a class="brand" href="./"><img src="mark.svg" alt="" width="28" height="28" />skills-manager</a
+        ><a href="https://github.com/danielpavone/skills-manager/blob/main/LICENSE">Apache 2.0</a
+        ><a href="https://github.com/danielpavone/skills-manager/issues">Issues</a>
+      </div>
+    </footer>
+  </body>
+</html>

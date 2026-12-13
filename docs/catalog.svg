@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 660 530" fill="none">
+<defs>
+ <pattern id="mesh" patternUnits="userSpaceOnUse" width="84" height="46">
+  <path d="m0 0 84 46M84 0 0 46" stroke="#9993fa" stroke-opacity=".14" stroke-width=".85"/>
+  <circle cx="42" cy="23" r="1.1" fill="#b1a7fc" opacity=".32"/>
+ </pattern>
+ <radialGradient id="fade"><stop offset=".52" stop-color="white"/><stop offset="1"/></radialGradient>
+ <mask id="edge"><rect width="660" height="530" fill="url(#fade)"/></mask>
+ <linearGradient id="cap" x1="0" x2="1" y2=".85">
+  <stop stop-color="#dcd6ff"/><stop offset=".24" stop-color="#9c87ff"/><stop offset=".53" stop-color="#7650fb"/><stop offset="1" stop-color="#4022cd"/>
+ </linearGradient>
+ <linearGradient id="side"><stop stop-color="#c6b4ff"/><stop offset=".04" stop-color="#8564ff"/><stop offset=".45" stop-color="#6941ed"/><stop offset=".5" stop-color="#a481ff"/><stop offset=".56" stop-color="#4322bc"/><stop offset=".94" stop-color="#33219d"/><stop offset="1" stop-color="#a298ff"/></linearGradient>
+ <linearGradient id="glass" x2=".3" y2="1"><stop stop-color="#2a254a"/><stop offset=".7" stop-color="#17132e"/><stop offset="1" stop-color="#443a82"/></linearGradient>
+ <linearGradient id="metal"><stop stop-color="#67628f"/><stop offset=".03" stop-color="#312d57"/><stop offset=".45" stop-color="#171530"/><stop offset=".5" stop-color="#52468d"/><stop offset=".55" stop-color="#221946"/><stop offset=".94" stop-color="#15132e"/><stop offset="1" stop-color="#4e4576"/></linearGradient>
+ <linearGradient id="rim"><stop stop-color="#c2b8ff"/><stop offset=".27" stop-color="#644aff"/><stop offset=".5" stop-color="#e1d9ff"/><stop offset=".76" stop-color="#593bff"/><stop offset="1" stop-color="#c3c3ff"/></linearGradient>
+ <radialGradient id="bloom"><stop stop-color="#9166ff"/><stop offset=".55" stop-color="#521dff" stop-opacity=".5"/><stop offset="1" stop-color="#4f1eff" stop-opacity="0"/></radialGradient>
+ <filter id="blur" x="-60%" y="-90%" width="220%" height="280%"><feGaussianBlur stdDeviation="9"/></filter>
+ <filter id="light" x="-200%" y="-200%" width="500%" height="500%"><feGaussianBlur stdDeviation="3"/></filter>
+ <path id="face" d="M-151 -10 -19 -83Q0 -93 19 -83L151 -10Q169 0 151 10L19 83Q0 93 -19 83L-151 10Q-169 0 -151 -10Z"/>
+ <path id="wall" d="M-160 0H160V18Q160 23 151 28L19 101Q0 111 -19 101L-151 28Q-160 23 -160 18Z"/>
+ <g id="plate">
+  <use xlink:href="#wall" fill="url(#metal)" stroke="#7467ac"/>
+  <use xlink:href="#face" fill="url(#glass)" stroke="url(#rim)" stroke-width="2"/>
+  <use xlink:href="#face" transform="scale(.93)" stroke="#b5a6ff" opacity=".36"/>
+  <use xlink:href="#face" transform="translate(0 -9) scale(.93)" fill="#6b41fa" stroke="#9d82fc" filter="url(#blur)"/>
+  <path d="m-132 30 22 12m5 3 4 2" stroke="#dbd1ff" stroke-width="3" stroke-linecap="round"/>
+  <path d="m120 36 4-2m4-2 4-2m4-2 4-2" stroke="#b39eff" stroke-width="3"/>
+ </g>
+ <g id="pin"><circle r="9" fill="#7e50ff" filter="url(#light)"/><circle r="4" fill="#fff" stroke="#a79aff" stroke-width="2"/></g>
+ <path id="traces" d="m95 145 95 52v48l53 29m307-150-84 46v80l-62 34m117 121-84-46v-34l-52-29"/>
+ <g id="folder">
+  <rect x="-64" y="-21" width="128" height="42" rx="10" fill="#151329" stroke="#5b5288"/>
+  <path d="M-46 -6q0-2 2-2h6l3 3h7q2 0 2 2v10h-20z" stroke="#b4a2ff" fill="#493995" stroke-width="1.6" stroke-linejoin="round"/>
+ </g>
+ <path id="spark" d="M-5 0H5M0 -5V5" stroke="#b5adf9" stroke-width="1.4"/>
+</defs>
+<g mask="url(#edge)">
+ <rect width="660" height="530" fill="url(#mesh)"/>
+ <g stroke="#8166f8" stroke-width="1.2" opacity=".55">
+  <path d="m0 46 126 69h84l126 69 84-46V92l168-92M0 322l168-92 168 92 84-46h84l168-92M42 483l210-115v-46l126-69 84 46 84-46 126 69"/>
+  <path d="m336 552v-92l42-23v-46l-42-23-42 23v46l-168 92M0 184l126 69v46l84 46-210 115M630 483 462 391v-46l126-69 84 46" stroke-dasharray="5 5"/>
+ </g>
+</g>
+<ellipse cx="333" cy="296" rx="278" ry="201" fill="url(#bloom)" opacity=".55"/>
+<use xlink:href="#traces" filter="url(#light)" stroke="#6034ff" stroke-width="5"/>
+<use xlink:href="#traces" stroke="#9982ff" stroke-width="1.6"/>
+<use xlink:href="#traces" stroke="white" stroke-width="2.4" stroke-dasharray="8 180" class="signal"/>
+<style>@media (prefers-reduced-motion:no-preference){.signal{animation:send 5s linear infinite}@keyframes send{to{stroke-dashoffset:-188}}}</style>
+<use xlink:href="#pin" x="190" y="197"/><use xlink:href="#pin" x="466" y="170"/><use xlink:href="#pin" x="437" y="359"/>
+<g transform="translate(330 184)">
+ <use xlink:href="#face" transform="translate(0 165) scale(1.1)" fill="#05051c" filter="url(#blur)"/>
+ <use xlink:href="#plate" y="130"/>
+ <use xlink:href="#plate" y="66"/>
+ <use xlink:href="#wall" fill="url(#side)" stroke="url(#rim)" stroke-width="1.8"/>
+ <use xlink:href="#face" fill="url(#cap)" stroke="#e9dfff" stroke-width="2.2"/>
+ <use xlink:href="#face" transform="scale(.93)" stroke="#dedaff" stroke-opacity=".42"/>
+ <path d="m-53 -23 40 18-24 25m44 7 43-8" stroke="#4920cd" stroke-width="14" transform="translate(0 3)" stroke-linejoin="round" stroke-linecap="round"/>
+ <path d="m-53 -23 40 18-24 25m44 7 43-8" stroke="white" stroke-width="14" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<g fill="#e4defe" font-family="Menlo,Consolas,monospace" font-size="16">
+ <use xlink:href="#folder" x="104" y="142"/><text x="89" y="148">.agents</text>
+ <use xlink:href="#folder" x="550" y="122"/><text x="535" y="128">.claude</text>
+ <use xlink:href="#folder" x="531" y="411"/><text x="516" y="417">.devin</text>
+</g>
+<use xlink:href="#spark" x="210" y="71"/><use xlink:href="#spark" x="554" y="260"/><use xlink:href="#spark" x="120" y="368"/><use xlink:href="#spark" x="390" y="478"/>
+<use xlink:href="#pin" x="126" y="299"/><use xlink:href="#pin" x="378" y="437"/><use xlink:href="#pin" x="420" y="92"/>
+</svg>

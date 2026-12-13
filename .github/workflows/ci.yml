@@ -35,3 +35,6 @@ jobs:
 
       - name: Test POSIX installer fixtures
         run: sh scripts/install_test.sh
+
+      - name: Test interactive demo
+        run: node --test scripts/demo.test.mjs
