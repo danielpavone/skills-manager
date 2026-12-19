@@ -18,7 +18,7 @@ Run `gofmt`, `go vet ./...`, and every test suite affected by your changes befor
 ## Stack & Platform Constraints
 
 - **Go 1.25**, pure Go (`CGO_ENABLED=0`), targeting `linux` and `darwin` (`amd64`/`arm64`). Windows support is WSL2 (Linux binary); native Windows `.exe`/PowerShell is unsupported.
-- **Charm v2 modules only:** `charm.land/bubbletea/v2`, `charm.land/bubbles/v2`, `charm.land/lipgloss/v2`. Do not import legacy `github.com/charmbracelet/bubbletea` v1 packages.
+- **Charm v2 modules only:** `charm.land/bubbletea/v2`, `charm.land/bubbles/v2`, `charm.land/lipgloss/v2` (and `github.com/charmbracelet/x/ansi` wrapped by `internal/termtext` and used for width truncation in `internal/tui`). Do not import legacy `github.com/charmbracelet/bubbletea` v1 packages.
 - **`skills.sh` integration (`internal/skillssh`):** shells out to `npx` (requires Node.js 22.20+); Unix process-group execution uses `//go:build darwin || linux`.
 - **Static site (`docs/`):** published directly by GitHub Pages from `main` with no build step.
 
@@ -28,13 +28,13 @@ Run `gofmt`, `go vet ./...`, and every test suite affected by your changes befor
 - `internal/cli` — argument parsing, exit codes (`0` success/cancel, `1` error, `2` usage), and CLI text/`status --json` output.
 - `internal/app` — use cases (`ManageProject`, `CatalogConfigurator`, `CatalogAdder`, source listing). Defines consumer interfaces.
 - `internal/agentdir` — single source of truth for supported directories (`.agents`, `.claude`, `.devin`).
-- `internal/config` — `config.json` schema (`SchemaVersion = 1`), validation, and atomic persistence with restricted permissions. Legacy configs missing `target_directory` default to `.agents`.
-- `internal/catalog` — filesystem catalog reader (each skill is a child directory with a readable `SKILL.md`).
+- `internal/config` — `config.json` schema (`CurrentSchemaVersion = 1`), validation, and atomic persistence with restricted permissions. Legacy configs missing `target_directory` default to `.agents`.
+- `internal/catalog` — filesystem catalog reader (each skill is a child directory with a readable `SKILL.md`) and folder browser lister.
 - `internal/project` — link inspection, change planning, conflict descriptions, and symlink mutations.
 - `internal/tui` — Bubble Tea v2 interactive UI, catalog browser, and `skills.sh` add picker.
 - `internal/skillssh` — `npx skills` argument validation, command execution, and output parsing.
 - `internal/folderdialog` — native OS folder picker (`osascript` on local macOS, `zenity` with `DISPLAY`/`WAYLAND_DISPLAY` on Linux).
-- `internal/platform` & `internal/summary` — symlink permission translation and plain-text batch summaries.
+- `internal/platform`, `internal/summary` & `internal/termtext` — symlink permission translation, plain-text batch summaries, and ANSI/control-character terminal sanitization.
 
 **Hard dependency rules:**
 - Declare interfaces in the consuming package (`internal/app`, `internal/cli`); inject dependencies via constructors/parameters.

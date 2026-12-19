@@ -3,9 +3,12 @@ package main
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
+	"os/signal"
 	"runtime"
+	"syscall"
 
 	"github.com/danielpavone/skills-manager/internal/app"
 	"github.com/danielpavone/skills-manager/internal/catalog"
@@ -34,15 +37,24 @@ func main() {
 }
 
 func runCLI(store config.JSONStore, projectPath string) int {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	return runCLIWithIO(ctx, store, projectPath, os.Args[1:], os.Stdin, os.Stdout, os.Stderr)
+}
+
+func runCLIWithIO(ctx context.Context, store config.JSONStore, projectPath string, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	reader := catalog.NewFilesystemReader()
 	configurator := app.NewCatalogConfigurator(store, reader)
 	links := project.NewFilesystemLinks()
 	add := app.NewCatalogAdder(store, reader, skillssh.ExecFactory{}, projectPath, os.UserHomeDir)
 	dialog := folderdialog.New(os.Getenv, exec.LookPath, runtime.GOOS, folderdialog.ExecRunner{})
-	selection := tui.NewSelectionUI(os.Stdin, os.Stdout).WithCatalogAdditions(add).WithCatalogSwitch(configurator, dialog)
+	selection := tui.NewSelectionUI(stdin, stdout).
+		WithCatalogAdditions(add).
+		WithCatalogSwitch(configurator, dialog).
+		WithFolderBrowser(catalog.NewFilesystemFolders(), os.UserHomeDir)
 	manager := app.NewManageProject(store, reader, links, selection)
-	runner := cli.NewRunnerWithProject(configurator, manager, projectPath, version, os.Stdout, os.Stderr).
-		WithCatalogAdd(add, os.Stdin).
+	runner := cli.NewRunnerWithProject(configurator, manager, projectPath, version, stdout, stderr).
+		WithCatalogAdd(add, stdin).
 		WithCatalogRootChooser(selection, os.UserHomeDir)
-	return runner.Run(context.Background(), os.Args[1:])
+	return runner.Run(ctx, args)
 }

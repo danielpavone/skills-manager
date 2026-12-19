@@ -13,6 +13,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/danielpavone/skills-manager/internal/project"
+	"github.com/danielpavone/skills-manager/internal/termtext"
 )
 
 type phase string
@@ -143,29 +144,33 @@ func (m Model) updateList(key tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 
 func (m Model) updateConfirmation(key tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if isConfirmKey(key) {
-		if m.apply != nil {
-			selection, err := m.Selection()
-			if err != nil {
-				m.resultErr = err
-				m.phase = phaseError
-				return m, nil
-			}
-			m.phase = phaseApplying
-			return m, m.applySelection(selection)
-		}
+		return m.confirmApply()
+	}
+	if !isCancelKey(key) {
+		return m, nil
+	}
+	if key.String() == "esc" {
+		m.phase = phaseList
+		return m, nil
+	}
+	m.phase = phaseCanceled
+	return m, tea.Quit
+}
+
+func (m Model) confirmApply() (tea.Model, tea.Cmd) {
+	if m.apply == nil {
 		m.scrollRow = 0
 		m.phase = phaseSummary
 		return m, tea.Quit
 	}
-	if isCancelKey(key) {
-		if key.String() == "esc" {
-			m.phase = phaseList
-			return m, nil
-		}
-		m.phase = phaseCanceled
-		return m, tea.Quit
+	selection, err := m.Selection()
+	if err != nil {
+		m.resultErr = err
+		m.phase = phaseError
+		return m, nil
 	}
-	return m, nil
+	m.phase = phaseApplying
+	return m, m.applySelection(selection)
 }
 
 func (m *Model) resize(width, height int) {
@@ -219,7 +224,7 @@ func (m Model) renderContent() string {
 		return fitViewWidth([]string{"", "  " + m.styles.title.Render("aplicando alterações..."), ""}, m.width)
 
 	case phaseError:
-		return fitViewWidth([]string{"", "  " + m.styles.title.Render("falha ao aplicar alterações"), "", "  " + m.resultErr.Error(), "", "  " + m.styles.muted.Render("q/esc sair")}, m.width)
+		return fitViewWidth([]string{"", "  " + m.styles.title.Render("falha ao aplicar alterações"), "", "  " + termtext.MultiLine(m.resultErr.Error()), "", "  " + m.styles.muted.Render("q/esc sair")}, m.width)
 	case phaseCanceled:
 		return "operação cancelada"
 	default:
@@ -257,10 +262,10 @@ func confirmationChangeNames(changes []project.SelectionChange) ([]string, []str
 	removeNames := make([]string, 0, len(changes))
 	for _, change := range changes {
 		if change.Action == project.ActionInstall {
-			installNames = append(installNames, change.Skill.Name)
+			installNames = append(installNames, termtext.SingleLine(change.Skill.Name))
 		}
 		if change.Action == project.ActionRemove {
-			removeNames = append(removeNames, change.Skill.Name)
+			removeNames = append(removeNames, termtext.SingleLine(change.Skill.Name))
 		}
 	}
 	return installNames, removeNames
@@ -321,6 +326,7 @@ func (m Model) finishApplying(result applyResultMsg) (tea.Model, tea.Cmd) {
 	m.hasApplied = true
 	m.assessments = project.ApplyOperationResults(m.assessments, result.result.Results)
 	m.userChoices = pruneUserChoices(m.assessments, m.userChoices)
+	m.selected = preserveSelection(m.assessments, m.userChoices)
 	m.list.ResetFilter()
 	_ = m.list.SetItems(assessmentItems(m.assessments))
 	if m.quitAfterApply {
@@ -345,7 +351,13 @@ func NewSelectionUI(input io.Reader, output io.Writer) SelectionUI {
 	if output == nil {
 		output = os.Stdout
 	}
-	return SelectionUI{input: input, output: output, catalogSwitch: catalogSwitchOptions{folders: filesystemFolders{}, homeDir: os.UserHomeDir}}
+	return SelectionUI{input: input, output: output}
+}
+
+func (ui SelectionUI) WithWindowSize(width, height int) SelectionUI {
+	ui.windowWidth = width
+	ui.windowHeight = height
+	return ui
 }
 
 func (ui SelectionUI) Choose(ctx context.Context, assessments []project.LinkAssessment) (project.Selection, error) {

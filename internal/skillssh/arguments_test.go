@@ -77,6 +77,42 @@ func TestSkillSelectionArgsTreatsOptionLikeNamesAsValues(t *testing.T) {
 	assertAddArguments(t, args, AddInstall, append(command, "--agent", "codex", "claude-code", "devin", "-y"))
 }
 
+func TestAddRequestForCatalogEnsuresCatalogAgentIncluded(t *testing.T) {
+	request, err := ParseAddRequest("owner/repo", []string{"--skill", "nova", "--agent", "cursor"})
+	if err != nil {
+		t.Fatalf("ParseAddRequest() error = %v", err)
+	}
+	args := request.ForCatalog(".claude").Arguments()
+	want := []string{"skills", "add", "owner/repo", "--skill", "nova", "--agent", "cursor", "--agent=claude-code", "-y"}
+	if !slices.Equal(args, want) {
+		t.Fatalf("ForCatalog(.claude).Arguments() = %q, want %q", args, want)
+	}
+
+	alreadyIncluded, err := ParseAddRequest("owner/repo", []string{"--skill", "nova", "--agent", "claude-code"})
+	if err != nil {
+		t.Fatalf("ParseAddRequest() error = %v", err)
+	}
+	args = alreadyIncluded.ForCatalog(".claude").Arguments()
+	wantNoDup := []string{"skills", "add", "owner/repo", "--skill", "nova", "--agent", "claude-code", "-y"}
+	if !slices.Equal(args, wantNoDup) {
+		t.Fatalf("duplicate agent args = %q, want %q", args, wantNoDup)
+	}
+}
+
+func TestParseAddRequestRejectsLeadingSpaceOptionSourceAndCommaWildcardAgent(t *testing.T) {
+	if _, err := ParseAddRequest(" -g", []string{"--skill", "nova"}); err == nil {
+		t.Fatal("ParseAddRequest(\" -g\") = nil, want usage error")
+	}
+	for _, extras := range [][]string{
+		{"--agent", "codex,*", "--skill", "x"},
+		{"--agent=codex,*", "--skill", "x"},
+	} {
+		if _, err := ParseAddRequest("owner/repo", extras); err == nil {
+			t.Fatalf("ParseAddRequest(%q) = nil, want wildcard agent error", extras)
+		}
+	}
+}
+
 func TestAddRequestListsWhenAnySkillSelectorIsMissingAName(t *testing.T) {
 	for _, extras := range [][]string{
 		{"--skill"}, {"--skill", ""}, {"--skill="}, {"--skill", "--copy"},

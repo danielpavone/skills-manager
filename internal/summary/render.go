@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/danielpavone/skills-manager/internal/project"
+	"github.com/danielpavone/skills-manager/internal/termtext"
 )
 
 var summaryGroups = []struct {
@@ -51,8 +52,9 @@ func renderSummaryGroup(label string, items []project.OperationResult) string {
 }
 
 func formatSummaryItem(item project.OperationResult) string {
+	name := termtext.SingleLine(item.SkillName)
 	if item.Message == "" {
-		return fmt.Sprintf("- %s", item.SkillName)
+		return fmt.Sprintf("- %s", name)
 	}
-	return fmt.Sprintf("- %s: %s", item.SkillName, item.Message)
+	return fmt.Sprintf("- %s: %s", name, termtext.SingleLine(item.Message))
 }

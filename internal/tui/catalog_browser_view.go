@@ -9,6 +9,7 @@ import (
 	"charm.land/bubbles/v2/list"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/danielpavone/skills-manager/internal/agentdir"
+	"github.com/danielpavone/skills-manager/internal/termtext"
 )
 
 type folderItem struct {
@@ -35,7 +36,7 @@ func (d folderDelegate) Render(writer io.Writer, model list.Model, index int, it
 }
 
 func formatFolderLine(item folderItem, focused bool, styles viewStyles) string {
-	prefix, name := "  ", item.name+"/"
+	prefix, name := "  ", termtext.SingleLine(item.name)+"/"
 	if focused {
 		prefix, name = styles.focused.Render("> "), styles.focused.Render(name)
 	}
@@ -83,7 +84,7 @@ func (b catalogBrowser) location() string {
 	if len(b.dirCatalogs) > 0 {
 		marker = "  ✓ catálogo em " + joinDirectories(b.dirCatalogs, "/skills")
 	}
-	path := fitPathLeft(abbreviateHome(b.dir, b.deps.home), b.width-2-ansi.StringWidth(marker))
+	path := fitPathLeft(termtext.SingleLine(abbreviateHome(b.dir, b.deps.home)), b.width-2-ansi.StringWidth(marker))
 	line := "  " + b.styles.subtitle.Render(path)
 	if marker == "" {
 		return line

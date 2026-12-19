@@ -55,7 +55,11 @@ validate_download_base() {
 download_file() {
   source_url="$1"
   destination="$2"
-  "$curl_bin" -fsSL "$source_url" -o "$destination" || fail "falha ao baixar '$source_url'; esperado um artefato acessível por HTTPS"
+  if [ "$test_mode" = 1 ]; then
+    "$curl_bin" -fsSL "$source_url" -o "$destination" || fail "falha ao baixar '$source_url'; esperado um artefato acessível por HTTPS"
+    return
+  fi
+  "$curl_bin" --proto '=https' -fsSL "$source_url" -o "$destination" || fail "falha ao baixar '$source_url'; esperado um artefato acessível por HTTPS"
 }
 
 checksum_tool() {
@@ -71,19 +75,21 @@ verify_checksum() {
   checksum_file="$1"
   artifact_name="$2"
   artifact_path="$3"
-  expected=$(awk -v artifact="$artifact_name" '$2 == artifact { print $1; exit }' "$checksum_file")
+  expected=$(tr -d '\r' < "$checksum_file" | awk -v artifact="$artifact_name" '$2 == artifact { print $1; exit }')
   [ -n "$expected" ] || fail "checksum de '$artifact_name' ausente em '$checksum_file'; esperado SHA-256 publicado"
   [ "${#expected}" -eq 64 ] || fail "checksum '$expected' para '$artifact_name' tem formato inválido; esperado 64 caracteres hexadecimais"
   case "$expected" in
     *[!0123456789abcdefABCDEF]*) fail "checksum '$expected' para '$artifact_name' tem formato inválido; esperado 64 caracteres hexadecimais" ;;
   esac
+  expected=$(printf '%s\n' "$expected" | tr '[:upper:]' '[:lower:]')
 
   tool=$(checksum_tool)
   if [ "$tool" = sha256sum ]; then
-    actual=$(sha256sum "$artifact_path" | awk '{ print $1}')
+    actual=$(sha256sum "$artifact_path" | awk '{ print $1 }')
   else
-    actual=$(shasum -a 256 "$artifact_path" | awk '{ print $1}')
+    actual=$(shasum -a 256 "$artifact_path" | awk '{ print $1 }')
   fi
+  actual=$(printf '%s\n' "$actual" | tr '[:upper:]' '[:lower:]')
   [ "$actual" = "$expected" ] || fail "checksum divergente para '$artifact_name': obtido '$actual', esperado '$expected'; binário existente não foi substituído"
 }
 
@@ -102,25 +108,29 @@ choose_install_dir() {
 install_archive() {
   archive="$1"
   target="$install_dir/$project_name"
+  temporary_target=
   staging_dir=$(mktemp -d "${TMPDIR:-/tmp}/skills-manager.XXXXXX") || fail "não foi possível criar diretório temporário; esperado um diretório gravável"
-  trap 'rm -rf "$download_dir" "$staging_dir"' EXIT HUP INT TERM
+  trap 'rm -rf "$download_dir" "$staging_dir" "${temporary_target:-}"' EXIT HUP INT TERM
   tar -xzf "$archive" -C "$staging_dir" || fail "não foi possível extrair '$archive'; esperado um arquivo tar.gz válido"
   binary="$staging_dir/$project_name"
-  [ -f "$binary" ] || fail "arquivo '$project_name' não encontrado em '$archive'; esperado o binário na raiz do arquivo"
+  [ -f "$binary" ] && [ ! -L "$binary" ] || fail "arquivo '$project_name' não encontrado em '$archive'; esperado um binário regular na raiz do arquivo"
   mkdir -p "$install_dir" || fail "não foi possível criar '$install_dir'; esperado um diretório de instalação gravável"
-  temporary_target="$install_dir/.${project_name}.new.$$"
+  temporary_target=$(mktemp "$install_dir/.${project_name}.new.XXXXXX") || fail "não foi possível preparar arquivo temporário em '$install_dir'; esperado um destino gravável"
   install -m 0755 "$binary" "$temporary_target" || fail "não foi possível preparar '$temporary_target'; esperado um destino gravável"
   mv -f "$temporary_target" "$target" || fail "não foi possível instalar '$target'; esperado um diretório de instalação gravável"
+  temporary_target=
   rm -rf "$staging_dir"
   printf 'skills-manager instalado em %s\n' "$target"
 }
 
 require_command uname
 require_command awk
+require_command tr
 require_command tar
 require_command mktemp
 require_command install
 require_command mv
+require_command "$curl_bin"
 detect_platform
 resolve_download_base
 validate_download_base

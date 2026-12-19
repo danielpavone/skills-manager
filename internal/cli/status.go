@@ -41,7 +41,7 @@ func (r Runner) runStatus(ctx context.Context, args []string) int {
 	}
 	links, err := inspector.InspectProject(ctx, r.projectPath)
 	if isConfigMissing(err) {
-		return r.writeError("catálogo ausente, execute skills-manager config set <raiz> ou abra skills-manager para escolher a pasta")
+		return r.writeError(`catálogo "": esperado configuração criada por 'skills-manager config set <raiz>' ou escolhida na TUI`)
 	}
 	if err != nil {
 		return r.writeError(err.Error())
@@ -52,6 +52,9 @@ func (r Runner) runStatus(ctx context.Context, args []string) int {
 func (r Runner) writeStatus(links []project.LinkAssessment, asJSON bool) int {
 	var err error
 	if asJSON {
+		if links == nil {
+			links = []project.LinkAssessment{}
+		}
 		err = json.NewEncoder(r.output).Encode(links)
 	} else {
 		_, err = fmt.Fprint(r.output, formatStatus(links))

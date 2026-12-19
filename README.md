@@ -149,7 +149,7 @@ Atalhos principais:
 | `esc` | cancelar ou limpar a pesquisa; voltar ou cancelar a operação |
 | `q`, `ctrl+c` | sair |
 
-Sem filtro, `+` e `-` atuam no catálogo inteiro. O cabeçalho mostra quantas instalações e remoções estão pendentes. Na confirmação e no resultado, use `↑` e `↓` para rolar listas longas.
+Sem filtro, `+` e `-` atuam no catálogo inteiro. O cabeçalho mostra quantas instalações e remoções estão pendentes. Na confirmação e no resultado, use `↑`/`↓` ou `j`/`k` para rolar listas longas.
 
 Durante a pesquisa, `enter` aplica o filtro e retorna à navegação. Depois de selecionar uma skill filtrada, pressione `esc` para limpar a pesquisa e voltar à lista completa; as seleções já feitas são preservadas.
 

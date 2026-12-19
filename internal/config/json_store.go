@@ -29,7 +29,7 @@ func NewJSONStore(directory string) JSONStore {
 func NewUserJSONStore() (JSONStore, error) {
 	directory, err := os.UserConfigDir()
 	if err != nil {
-		return JSONStore{}, fmt.Errorf("não foi possível localizar a configuração do usuário: %w", err)
+		return JSONStore{}, fmt.Errorf("diretório de configuração do usuário %q: esperado caminho resolvível: %w", directory, err)
 	}
 	return NewJSONStore(filepath.Join(directory, "skills-manager")), nil
 }
@@ -78,8 +78,8 @@ func (s JSONStore) replaceAtomically(ctx context.Context, content []byte) error 
 	}
 	temporaryPath := temporary.Name()
 	defer os.Remove(temporaryPath)
-	defer temporary.Close()
 	if err := writeConfigTemporary(temporary, content); err != nil {
+		_ = temporary.Close()
 		return err
 	}
 	if err := contextError(ctx); err != nil {

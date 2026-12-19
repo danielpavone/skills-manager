@@ -55,10 +55,10 @@ func (f *FakeCatalogAdditions) ListSourceSkills(ctx context.Context, source stri
 	return append([]app.SourceSkill(nil), f.sourceSkills...), nil
 }
 
-func (f *FakeCatalogAdditions) Prepare(_ context.Context, source string, extraArgs []string) (app.PreparedCatalogAdd, error) {
+func (f *FakeCatalogAdditions) PrepareSelection(_ context.Context, source string, skillNames []string) (app.PreparedCatalogAdd, error) {
 	f.prepareCalls++
 	f.prepareSource = source
-	f.prepareArgs = append([]string(nil), extraArgs...)
+	f.prepareArgs = append([]string(nil), skillNames...)
 	if f.prepareErr != nil {
 		return app.PreparedCatalogAdd{}, f.prepareErr
 	}

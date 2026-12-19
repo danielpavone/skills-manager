@@ -94,3 +94,11 @@ func containsCatalogText(value, expected string) bool {
 	}
 	return false
 }
+
+func TestCatalogDomainErrorUnwrapReturnsCause(t *testing.T) {
+	cause := errors.New("io boom")
+	err := &DomainError{Code: ErrorCatalogInvalid, Value: "/x", Expected: "dir", Cause: cause}
+	if !errors.Is(err, cause) {
+		t.Fatalf("errors.Is(%v, cause) = false, want true", err)
+	}
+}

@@ -62,7 +62,13 @@ func (c CatalogConfigurator) saveFirstReadable(ctx context.Context, candidates [
 func (c CatalogConfigurator) firstReadable(ctx context.Context, candidates []config.CatalogConfig) (config.CatalogConfig, []error) {
 	readErrs := make([]error, 0, len(candidates))
 	for _, candidate := range candidates {
+		if err := ctx.Err(); err != nil {
+			return config.CatalogConfig{}, []error{err}
+		}
 		if _, err := c.reader.Read(ctx, candidate.CatalogPath); err != nil {
+			if ctx.Err() != nil {
+				return config.CatalogConfig{}, []error{ctx.Err()}
+			}
 			readErrs = append(readErrs, err)
 			continue
 		}

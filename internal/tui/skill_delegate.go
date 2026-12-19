@@ -8,6 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/danielpavone/skills-manager/internal/project"
+	"github.com/danielpavone/skills-manager/internal/termtext"
 )
 
 type skillItem struct {
@@ -78,7 +79,7 @@ func formatSkillLine(item skillItem, selected, focused bool, styles viewStyles) 
 	if !isMutable(item.assessment.State) {
 		marker = styles.warning.Render(marker)
 	}
-	name := fmt.Sprintf("%-24s", item.assessment.Skill.Name)
+	name := fmt.Sprintf("%-24s", termtext.SingleLine(item.assessment.Skill.Name))
 	if focused {
 		name = styles.focused.Render(name)
 	}

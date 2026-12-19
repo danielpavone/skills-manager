@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"path/filepath"
@@ -59,7 +60,8 @@ func runWorkflow(t *testing.T, projectPath string, skill catalog.Skill, input st
 	t.Helper()
 	store := fixedConfigStore{configured: config.CatalogConfig{CatalogPath: filepath.Dir(skill.SourcePath), SchemaVersion: config.CurrentSchemaVersion}}
 	reader := fixedCatalogReader{skills: []catalog.Skill{skill}}
-	selection := NewSelectionUI(strings.NewReader(input), nil)
+	var output bytes.Buffer
+	selection := NewSelectionUI(strings.NewReader(input), &output).WithWindowSize(80, 24)
 	manager := app.NewManageProject(store, reader, project.NewFilesystemLinks(), selection)
 	result, err := manager.Manage(context.Background(), projectPath)
 	if err != nil {
@@ -80,4 +82,25 @@ func testProjectAndSkill(t *testing.T, name string) (string, catalog.Skill) {
 		t.Fatalf("WriteFile() error = %v", err)
 	}
 	return projectPath, catalog.Skill{Name: name, SourcePath: sourcePath}
+}
+
+func TestSelectionUIChooseAndApplyRunsApplyCallbackAndReturnsResult(t *testing.T) {
+	_, skill := testProjectAndSkill(t, "alpha")
+	assessments := []project.LinkAssessment{{
+		Skill:    skill,
+		LinkPath: filepath.Join(t.TempDir(), ".agents", "skills", skill.Name),
+		State:    project.LinkAbsent,
+	}}
+	var output bytes.Buffer
+	selection := NewSelectionUI(strings.NewReader(" \r\rq"), &output).WithWindowSize(80, 24)
+	applied := 0
+	result, err := selection.ChooseAndApply(context.Background(), assessments, func(_ context.Context, chosen project.Selection) (project.BatchResult, error) {
+		applied++
+		return project.BatchResult{Results: []project.OperationResult{{
+			SkillName: chosen.SelectedNames[0], Action: project.ActionInstall, Outcome: project.OutcomeInstalled,
+		}}}, nil
+	})
+	if err != nil || applied != 1 || len(result.Results) != 1 || result.Results[0].Outcome != project.OutcomeInstalled {
+		t.Fatalf("ChooseAndApply() = %#v, err=%v, applied=%d; want 1 installed result", result, err, applied)
+	}
 }

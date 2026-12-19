@@ -83,7 +83,7 @@ func (c CatalogConfig) Validate() error {
 		return invalidConfig(c.CatalogPath, "caminho absoluto e limpo para um diretório de catálogo", nil)
 	}
 	if _, err := agentdir.Parse(string(c.EffectiveTargetDirectory())); err != nil {
-		return invalidConfig(string(c.TargetDirectory), "diretório .agents, .claude ou .devin", err)
+		return invalidConfig(string(c.TargetDirectory), "diretório "+agentdir.FormatList(), err)
 	}
 	return nil
 }

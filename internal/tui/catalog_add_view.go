@@ -8,6 +8,7 @@ import (
 	"charm.land/bubbles/v2/list"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/danielpavone/skills-manager/internal/app"
+	"github.com/danielpavone/skills-manager/internal/termtext"
 )
 
 type sourceSkillItem struct {
@@ -44,7 +45,7 @@ func formatSourceSkillLine(item sourceSkillItem, selected, focused bool, styles 
 	if selected {
 		marker = styles.selected.Render("[x]")
 	}
-	name := item.skill.Name
+	name := termtext.SingleLine(item.skill.Name)
 	if focused {
 		name = styles.focused.Render(name)
 	}
@@ -56,7 +57,7 @@ func sourceSkillSuffix(item sourceSkillItem, styles viewStyles) string {
 	if item.inCatalog {
 		parts = append(parts, styles.warning.Render("[no catálogo]"))
 	}
-	if description := strings.TrimSpace(item.skill.Description); description != "" {
+	if description := strings.TrimSpace(termtext.SingleLine(item.skill.Description)); description != "" {
 		parts = append(parts, styles.muted.Render("— "+description))
 	}
 	if len(parts) == 0 {
@@ -118,7 +119,7 @@ func (m Model) renderAddSource() string {
 
 func (m Model) renderAddLoading() string {
 	title := "  " + m.styles.title.Render("Adicionar skill do skills.sh ao catálogo")
-	loading := "  carregando… (" + m.catalogAdd.source + ")"
+	loading := "  carregando… (" + termtext.SingleLine(m.catalogAdd.source) + ")"
 	help := "  " + m.styles.muted.Render("esc cancelar")
 	if m.height < 12 {
 		return fitViewWidth([]string{title, loading, help}, m.width)
@@ -142,13 +143,13 @@ func (m Model) addSelectLayout(title, search, help string) []string {
 	if m.height < 12 {
 		return compactListLines(title, search, m.catalogAdd.sourceList.View(), status, help)
 	}
-	subtitle := "  " + m.styles.subtitle.Render("Fonte: "+m.catalogAdd.source)
+	subtitle := "  " + m.styles.subtitle.Render("Fonte: "+termtext.SingleLine(m.catalogAdd.source))
 	return fullListLines(title, subtitle, search, m.catalogAdd.sourceList.View(), status, help)
 }
 
 func (m Model) renderAddInstalling() string {
 	title := "  " + m.styles.title.Render("Adicionar skill do skills.sh ao catálogo")
-	status := "  instalando skills de " + m.catalogAdd.source + "…"
+	status := "  instalando skills de " + termtext.SingleLine(m.catalogAdd.source) + "…"
 	return fitViewWidth([]string{"", title, "", status, ""}, m.width)
 }
 
@@ -172,15 +173,16 @@ func renderStatusBanner(banner statusBanner, styles viewStyles) string {
 	if banner.text == "" {
 		return ""
 	}
+	text := termtext.SingleLine(banner.text)
 	switch banner.tone {
 	case statusError:
-		return "  " + styles.remove.Render("erro: "+banner.text)
+		return "  " + styles.remove.Render("erro: "+text)
 	case statusWarning:
-		return "  " + styles.warning.Render("aviso: "+banner.text)
+		return "  " + styles.warning.Render("aviso: "+text)
 	default:
-		if strings.HasPrefix(banner.text, "skills adicionadas:") {
-			return "  " + styles.install.Render(banner.text)
+		if strings.HasPrefix(text, "skills adicionadas:") {
+			return "  " + styles.install.Render(text)
 		}
-		return "  " + styles.muted.Render(banner.text)
+		return "  " + styles.muted.Render(text)
 	}
 }

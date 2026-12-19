@@ -8,6 +8,7 @@ import (
 	"github.com/danielpavone/skills-manager/internal/agentdir"
 	"github.com/danielpavone/skills-manager/internal/config"
 	"github.com/danielpavone/skills-manager/internal/project"
+	"github.com/danielpavone/skills-manager/internal/termtext"
 )
 
 type CatalogRootChooser interface {
@@ -43,7 +44,7 @@ func (r Runner) onboardCatalog(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(r.output, "catálogo configurado: %s\n", configured.CatalogPath)
+	fmt.Fprintf(r.output, "catálogo configurado: %s\n", termtext.SingleLine(configured.CatalogPath))
 	return nil
 }
 

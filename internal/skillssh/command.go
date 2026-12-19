@@ -60,7 +60,7 @@ func InstallationError(err error) error {
 		return nil
 	}
 	if code, ok := ProcessExitCode(err); ok {
-		return &CommandError{Code: ErrorCLIFailed, message: fmt.Sprintf(": código de saída %d, esperado 0: %s", code, err), cause: err}
+		return &CommandError{Code: ErrorCLIFailed, message: fmt.Sprintf(` "npx": código de saída %d, esperado 0: %s`, code, err), cause: err}
 	}
 	return &CommandError{Code: ErrorCLIFailed, message: fmt.Sprintf(` "npx": esperado executar npx skills add: %s`, err), cause: err}
 }

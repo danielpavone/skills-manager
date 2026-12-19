@@ -10,6 +10,7 @@ import (
 
 	"github.com/danielpavone/skills-manager/internal/agentdir"
 	"github.com/danielpavone/skills-manager/internal/app"
+	"github.com/danielpavone/skills-manager/internal/catalog"
 	"github.com/danielpavone/skills-manager/internal/config"
 )
 
@@ -60,9 +61,10 @@ func TestCatalogChooserEscQuitsAsCanceled(t *testing.T) {
 func runCatalogChooser(t *testing.T, start string, confirmer *FakeCatalogConfirmer, steps []sessionStep) (config.CatalogConfig, error, string) {
 	t.Helper()
 	return runScriptedSession(t, steps, func(ctx context.Context, input io.Reader, output io.Writer) (config.CatalogConfig, error) {
-		selection := NewSelectionUI(input, output).WithCatalogSwitch(nil, &FakeFolderDialog{})
-		selection.catalogSwitch.homeDir = func() (string, error) { return start, nil }
-		selection.windowWidth, selection.windowHeight = 80, 24
+		selection := NewSelectionUI(input, output).
+			WithCatalogSwitch(nil, &FakeFolderDialog{}).
+			WithFolderBrowser(catalog.NewFilesystemFolders(), func() (string, error) { return start, nil }).
+			WithWindowSize(80, 24)
 		return selection.ChooseCatalogRoot(ctx, start, confirmer.confirm)
 	})
 }

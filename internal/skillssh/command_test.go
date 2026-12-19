@@ -42,7 +42,7 @@ func assertInteractiveExecution(t *testing.T, command InteractiveCommand, root s
 	command.SetStdin(strings.NewReader("terminal input\n"))
 	command.SetStdout(&output)
 	command.SetStderr(&diagnostics)
-	if err := InstallationError(command.Run()); err == nil || !strings.Contains(err.Error(), "skills_cli_failed: código de saída 17, esperado 0") {
+	if err := InstallationError(command.Run()); err == nil || !strings.Contains(err.Error(), `skills_cli_failed "npx": código de saída 17, esperado 0`) {
 		t.Fatalf("error = %v, want skills_cli_failed with exit code 17", err)
 	}
 	want := root + "\nskills\nadd\n./with spaces\nterminal input\n"

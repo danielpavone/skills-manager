@@ -6,6 +6,7 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"github.com/danielpavone/skills-manager/internal/project"
+	"github.com/danielpavone/skills-manager/internal/termtext"
 )
 
 func (m Model) resultLines() []string {
@@ -58,10 +59,11 @@ func formatResultGroup(title, marker string, results []project.OperationResult, 
 }
 
 func formatResultItem(result project.OperationResult) string {
+	name := termtext.SingleLine(result.SkillName)
 	if result.Message == "" {
-		return result.SkillName
+		return name
 	}
-	return result.SkillName + ": " + result.Message
+	return name + ": " + termtext.SingleLine(result.Message)
 }
 
 func outcomeResults(result project.BatchResult, outcome project.OperationOutcome) []project.OperationResult {

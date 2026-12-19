@@ -5,12 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/danielpavone/skills-manager/internal/agentdir"
 	"github.com/danielpavone/skills-manager/internal/app"
 	"github.com/danielpavone/skills-manager/internal/config"
 	"github.com/danielpavone/skills-manager/internal/project"
 	"github.com/danielpavone/skills-manager/internal/summary"
+	"github.com/danielpavone/skills-manager/internal/termtext"
 )
 
 const (
@@ -68,14 +70,14 @@ func (r Runner) Run(ctx context.Context, args []string) int {
 	case "config":
 		return r.runConfig(ctx, args[1:])
 	default:
-		fmt.Fprintf(r.errorOutput, "skills-manager: comando desconhecido %q\n", args[0])
+		fmt.Fprintf(r.errorOutput, "skills-manager: comando desconhecido %q\n", termtext.SingleLine(args[0]))
 		return r.writeUsage(helpText)
 	}
 }
 
 func (r Runner) runProject(ctx context.Context) int {
 	if r.project == nil {
-		return r.writeError("gerenciamento de projeto indisponível: SelectionUI configurada no composition root")
+		return r.writeError(`projeto "nil": esperado SelectionUI configurada no composition root`)
 	}
 	result, err := r.manageProject(ctx)
 	if err != nil {
@@ -115,9 +117,13 @@ func (r Runner) runConfig(ctx context.Context, args []string) int {
 }
 
 func (r Runner) runConfigSet(ctx context.Context, args []string) int {
-	catalogPath, target, err := parseConfigSetArgs(args)
+	catalogPath, target, helpRequested, err := parseConfigSetArgs(args)
 	if err != nil {
 		return r.writeUsage(err.Error())
+	}
+	if helpRequested {
+		fmt.Fprintln(r.output, configUsage())
+		return SuccessExitCode
 	}
 	configured, err := r.catalog.SetForTarget(ctx, catalogPath, target)
 	if err != nil {
@@ -136,27 +142,61 @@ func (r Runner) runConfigShow(ctx context.Context) int {
 	return SuccessExitCode
 }
 
-func parseConfigSetArgs(args []string) (string, agentdir.Directory, error) {
-	if len(args) == 1 {
-		return args[0], agentdir.Agents, nil
+func parseConfigSetArgs(args []string) (string, agentdir.Directory, bool, error) {
+	var catalogPath string
+	target := agentdir.Agents
+	targetSet := false
+	for i := 0; i < len(args); i++ {
+		if args[i] == "-h" || args[i] == "--help" {
+			return "", "", true, nil
+		}
+		if parsed, consumed, matched, err := consumeTargetFlag(args, i, targetSet); matched {
+			if err != nil {
+				return "", "", false, err
+			}
+			target, targetSet, i = parsed, true, i+consumed
+			continue
+		}
+		if strings.HasPrefix(args[i], "-") || catalogPath != "" {
+			return "", "", false, errors.New(configUsage())
+		}
+		catalogPath = args[i]
 	}
-	if len(args) != 3 || args[1] != "--target" {
-		return "", "", errors.New(configUsage())
+	if catalogPath == "" {
+		return "", "", false, errors.New(configUsage())
 	}
-	target, err := agentdir.Parse(args[2])
-	if err != nil {
-		return "", "", err
+	return catalogPath, target, false, nil
+}
+
+func consumeTargetFlag(args []string, index int, alreadySet bool) (agentdir.Directory, int, bool, error) {
+	if rawTarget, ok := strings.CutPrefix(args[index], "--target="); ok {
+		parsed, err := parseUniqueTarget(rawTarget, alreadySet)
+		return parsed, 0, true, err
 	}
-	return args[0], target, nil
+	if args[index] != "--target" {
+		return "", 0, false, nil
+	}
+	if index+1 >= len(args) {
+		return "", 0, true, errors.New(configUsage())
+	}
+	parsed, err := parseUniqueTarget(args[index+1], alreadySet)
+	return parsed, 1, true, err
+}
+
+func parseUniqueTarget(raw string, alreadySet bool) (agentdir.Directory, error) {
+	if alreadySet {
+		return "", errors.New(configUsage())
+	}
+	return agentdir.Parse(raw)
 }
 
 func (r Runner) writeConfiguration(configured config.CatalogConfig) {
-	fmt.Fprintf(r.output, "catálogo: %s\n", configured.CatalogPath)
+	fmt.Fprintf(r.output, "catálogo: %s\n", termtext.SingleLine(configured.CatalogPath))
 	fmt.Fprintf(r.output, "destino: %s/skills\n", configured.EffectiveTargetDirectory())
 }
 
 func configUsage() string {
-	return "uso: skills-manager config set <caminho> [--target .agents|.claude|.devin] | skills-manager config show | " + addInvocation
+	return "uso: skills-manager config set <caminho> [--target " + agentdir.FormatPipe() + "] | skills-manager config show | " + addInvocation
 }
 
 func (r Runner) writeVersion() int {
@@ -165,12 +205,12 @@ func (r Runner) writeVersion() int {
 }
 
 func (r Runner) writeError(message string) int {
-	fmt.Fprintf(r.errorOutput, "skills-manager: %s\n", message)
+	fmt.Fprintf(r.errorOutput, "skills-manager: %s\n", termtext.MultiLine(message))
 	return FailureExitCode
 }
 
 func (r Runner) writeUsage(message string) int {
-	fmt.Fprintf(r.errorOutput, "skills-manager: %s\n", message)
+	fmt.Fprintf(r.errorOutput, "skills-manager: %s\n", termtext.MultiLine(message))
 	return UsageExitCode
 }
 

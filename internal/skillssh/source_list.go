@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/charmbracelet/x/ansi"
+	"github.com/danielpavone/skills-manager/internal/termtext"
 )
 
 type SourceSkill struct {
@@ -14,14 +14,38 @@ type SourceSkill struct {
 	CatalogName string
 }
 
+const maxSourceListOutputBytes = 4 << 20
+
+type limitedBuffer struct {
+	buffer bytes.Buffer
+	limit  int
+}
+
+func (b *limitedBuffer) Write(chunk []byte) (int, error) {
+	remaining := b.limit - b.buffer.Len()
+	if remaining > 0 {
+		toWrite := chunk
+		if len(toWrite) > remaining {
+			toWrite = toWrite[:remaining]
+		}
+		_, _ = b.buffer.Write(toWrite)
+	}
+	return len(chunk), nil
+}
+
+func (b *limitedBuffer) String() string {
+	return b.buffer.String()
+}
+
 func ReadSourceSkills(command InteractiveCommand, source string) ([]SourceSkill, error) {
-	var output, diagnostics bytes.Buffer
-	command.SetStdout(&output)
-	command.SetStderr(&diagnostics)
+	output := &limitedBuffer{limit: maxSourceListOutputBytes}
+	diagnostics := &limitedBuffer{limit: maxSourceListOutputBytes}
+	command.SetStdout(output)
+	command.SetStderr(diagnostics)
 	if err := command.Run(); err != nil {
 		return nil, sourceListFailure(source, output.String(), diagnostics.String(), err)
 	}
-	skills := parseSourceSkillList(ansi.Strip(output.String()))
+	skills := parseSourceSkillList(termtext.StripANSI(output.String()))
 	if len(skills) == 0 {
 		return nil, emptySourceSkills(source, nil)
 	}
@@ -54,7 +78,7 @@ func emptySourceSkills(source string, cause error) error {
 }
 
 func sourceDiagnosticsTail(raw string) string {
-	lines := strings.Split(strings.TrimSpace(ansi.Strip(raw)), "\n")
+	lines := strings.Split(strings.TrimSpace(termtext.StripANSI(raw)), "\n")
 	if len(lines) > 3 {
 		lines = lines[len(lines)-3:]
 	}

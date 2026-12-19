@@ -114,10 +114,10 @@ func flagsBeforeShortSkill(token string) string {
 
 func (option addOption) hasAgentWildcard(following []string) bool {
 	if option.inline {
-		return option.value == "*"
+		return containsCommaToken(option.value, "*")
 	}
 	for _, token := range following {
-		if token == "*" {
+		if containsCommaToken(token, "*") {
 			return true
 		}
 		if token != "-" && strings.HasPrefix(token, "-") {

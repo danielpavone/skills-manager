@@ -60,8 +60,8 @@ func TestSourcePickerSearchMarkAndInstallFlow(t *testing.T) {
 	if model.phase != phaseAddInstalling || execCmd == nil {
 		t.Fatalf("phase=%q execCmd=%v, want phaseAddInstalling and tea.Exec cmd", model.phase, execCmd)
 	}
-	if additions.prepareSource != "owner/repo" || !slices.Equal(additions.prepareArgs, []string{"--skill=beta"}) {
-		t.Fatalf("prepare=(%q, %v), want (owner/repo, [--skill=beta])", additions.prepareSource, additions.prepareArgs)
+	if additions.prepareSource != "owner/repo" || !slices.Equal(additions.prepareArgs, []string{"beta"}) {
+		t.Fatalf("prepare=(%q, %v), want (owner/repo, [beta])", additions.prepareSource, additions.prepareArgs)
 	}
 }
 
@@ -88,8 +88,8 @@ func TestSourcePickerMatchesCatalogByCatalogNameNotDisplayName(t *testing.T) {
 	assertContains(t, view, "Other Skill — Not cataloged yet.")
 	model = updateModel(t, model, keyPress("space"))
 	model = updateModel(t, model, keyPress("enter"))
-	if !slices.Equal(additions.prepareArgs, []string{"--skill=Design Review"}) {
-		t.Fatalf("prepareArgs = %v, want [--skill=Design Review]", additions.prepareArgs)
+	if !slices.Equal(additions.prepareArgs, []string{"Design Review"}) {
+		t.Fatalf("prepareArgs = %v, want [Design Review]", additions.prepareArgs)
 	}
 }
 
@@ -123,7 +123,7 @@ func TestSourcePickerPassesOptionLikeAndMultipleNamesViaSkillSelectionArgs(t *te
 	model := markConsecutiveSourceSkills(t, enterSkillPicker(t, additions, &FakeAssessmentReloader{}, "owner/repo"), 3)
 	updated, execCmd := model.Update(keyPress("enter"))
 	model = updated.(Model)
-	want := []string{"--skill=--list", "--skill=-g", "--skill=Design Review"}
+	want := []string{"--list", "-g", "Design Review"}
 	if model.phase != phaseAddInstalling || execCmd == nil || !slices.Equal(additions.prepareArgs, want) {
 		t.Fatalf("phase=%q execCmd=%v args=%v, want %v", model.phase, execCmd, additions.prepareArgs, want)
 	}
@@ -168,8 +168,8 @@ func TestSourcePickerBlocksWildcardWithOtherSelectionAndInstallsUncheckedAlone(t
 	model = updateModel(t, model, keyPress("space"))
 	updated, execCmd := model.Update(keyPress("enter"))
 	model = updated.(Model)
-	if model.phase != phaseAddInstalling || execCmd == nil || !slices.Equal(additions.prepareArgs, []string{"--skill=unchecked"}) {
-		t.Fatalf("phase=%q execCmd=%v args=%v, want [--skill=unchecked]", model.phase, execCmd, additions.prepareArgs)
+	if model.phase != phaseAddInstalling || execCmd == nil || !slices.Equal(additions.prepareArgs, []string{"unchecked"}) {
+		t.Fatalf("phase=%q execCmd=%v args=%v, want [unchecked]", model.phase, execCmd, additions.prepareArgs)
 	}
 }
 

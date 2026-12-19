@@ -38,7 +38,7 @@ func (m catalogChooserModel) View() tea.View {
 }
 
 func (ui SelectionUI) ChooseCatalogRoot(ctx context.Context, start string, confirm func(context.Context, string) (config.CatalogConfig, error)) (config.CatalogConfig, error) {
-	home, _ := ui.catalogSwitch.homeDir()
+	home := resolveHomeDir(ui.catalogSwitch.homeDir)
 	deps := catalogBrowserDeps{ctx: ctx, folders: ui.catalogSwitch.folders, dialog: ui.catalogSwitch.dialog, confirm: confirm, home: home}
 	browser := newCatalogBrowser(deps, start, newViewStyles(), 80, 20)
 	if browser.status.text == "" {
