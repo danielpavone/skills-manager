@@ -4,6 +4,12 @@ on:
   push:
     tags:
       - 'v*'
+  workflow_call:
+    inputs:
+      tag_name:
+        description: 'Tag SemVer criada pelo release-please (ex.: v0.5.1)'
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -18,6 +24,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          ref: ${{ inputs.tag_name || github.ref }}
 
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -43,6 +50,8 @@ jobs:
     name: Published installer (${{ matrix.os }})
     needs: release
     runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
@@ -55,7 +64,7 @@ jobs:
         shell: bash
         env:
           INSTALL_ROOT: ${{ runner.temp }}/skills-manager-smoke
-          RELEASE_VERSION: ${{ github.ref_name }}
+          RELEASE_VERSION: ${{ inputs.tag_name || github.ref_name }}
         run: |
           mkdir -p "$INSTALL_ROOT/bin"
           curl -fsSL "https://github.com/${{ github.repository }}/releases/download/$RELEASE_VERSION/install.sh" -o "$INSTALL_ROOT/install.sh"

@@ -175,7 +175,7 @@ Os fixtures do instalador podem ser executados separadamente em sistemas POSIX:
 sh scripts/install_test.sh
 ```
 
-O workflow de CI executa os testes em runners Linux e macOS. Releases são publicadas pelo GoReleaser quando uma tag `v*` é enviada; o WSL2 reutiliza o artefato e o instalador Linux.
+O workflow de CI executa os testes em runners Linux e macOS. Na `main`, o **Release Please** abre e atualiza automaticamente um Release PR com o `CHANGELOG.md` a partir dos commits convencionais; ao fazer merge desse PR (ou ao enviar uma tag `v*` manualmente), o GoReleaser compila e anexa os binários, checksums e o instalador Linux/macOS (reutilizado no WSL2).
 
 ## Página de divulgação
 

@@ -67,5 +67,5 @@ Run `gofmt`, `go vet ./...`, and every test suite affected by your changes befor
 ## References
 
 - User documentation & keybindings: `README.md`
-- CI & release definitions: `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `.goreleaser.yml`
+- CI & release definitions: `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `.github/workflows/release-please.yml`, `.goreleaser.yml`, `release-please-config.json`
 - Project workflow skills (PRD, TechSpec, tasks, QA, review): `.agents/skills/`
