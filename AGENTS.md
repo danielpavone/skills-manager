@@ -1,41 +1,71 @@
-## Code style
+# AGENTS.md
 
-- Functions: 4-20 lines. Split if longer.
-- Files: under 500 lines. Split by responsibility.
-- One thing per function, one responsibility per module (SRP).
-- Names: specific and unique. Avoid `data`, `handler`, `Manager`.
-  Prefer names that return <5 grep hits in the codebase.
-- Types: explicit. No `any`, no `Dict`, no untyped functions.
-- No code duplication. Extract shared logic into a function/module.
-- Early returns over nested ifs. Max 2 levels of indentation.
-- Exception messages must include the offending value and expected shape.
+Go CLI/TUI that links skills from a local catalog into `.agents/skills`, `.claude/skills`, or `.devin/skills` via symlinks.
 
-## Tests
+## Commands
 
-- Tests run with a single command: `<project-specific>`.
-- Every new function gets a test. Bug fixes get a regression test.
-- Mock external I/O (API, DB, filesystem) with named fake classes,
-  not inline stubs.
-- Tests must be F.I.R.S.T: fast, independent, repeatable,
-  self-validating, timely.
+Run from repository root:
 
-## Dependencies
+- **Test (Go — primary gate):** `go test ./...`
+- **Race & static analysis:** `go test -race ./... && go vet ./...`
+- **Build binary:** `go build ./cmd/skills-manager`
+- **Format Go code:** `gofmt -w .`
+- **Test POSIX installer:** `sh scripts/install_test.sh`
+- **Test `docs/` interactive demo (Node 22+):** `node --test scripts/demo.test.mjs`
 
-- Inject dependencies through constructor/parameter, not global/import.
-- Wrap third-party libs behind a thin interface owned by this project.
+Run `gofmt`, `go vet ./...`, and every test suite affected by your changes before finishing.
 
-## Structure
+## Stack & Platform Constraints
 
-- Follow the framework's convention (Rails, Django, Next.js, etc.).
-- Prefer small focused modules over god files.
-- Predictable paths: controller/model/view, src/lib/test, etc.
+- **Go 1.25**, pure Go (`CGO_ENABLED=0`), targeting `linux` and `darwin` (`amd64`/`arm64`). Windows support is WSL2 (Linux binary); native Windows `.exe`/PowerShell is unsupported.
+- **Charm v2 modules only:** `charm.land/bubbletea/v2`, `charm.land/bubbles/v2`, `charm.land/lipgloss/v2`. Do not import legacy `github.com/charmbracelet/bubbletea` v1 packages.
+- **`skills.sh` integration (`internal/skillssh`):** shells out to `npx` (requires Node.js 22.20+); Unix process-group execution uses `//go:build darwin || linux`.
+- **Static site (`docs/`):** published directly by GitHub Pages from `main` with no build step.
 
-## Formatting
+## Architecture & Dependency Boundaries
 
-- Use the language default formatter (`cargo fmt`, `gofmt`, `prettier`,
-  `black`, `rubocop -A`). Don't discuss style beyond that.
+- `cmd/skills-manager/main.go` — composition root; the only place concrete adapters are wired together.
+- `internal/cli` — argument parsing, exit codes (`0` success/cancel, `1` error, `2` usage), and CLI text/`status --json` output.
+- `internal/app` — use cases (`ManageProject`, `CatalogConfigurator`, `CatalogAdder`, source listing). Defines consumer interfaces.
+- `internal/agentdir` — single source of truth for supported directories (`.agents`, `.claude`, `.devin`).
+- `internal/config` — `config.json` schema (`SchemaVersion = 1`), validation, and atomic persistence with restricted permissions. Legacy configs missing `target_directory` default to `.agents`.
+- `internal/catalog` — filesystem catalog reader (each skill is a child directory with a readable `SKILL.md`).
+- `internal/project` — link inspection, change planning, conflict descriptions, and symlink mutations.
+- `internal/tui` — Bubble Tea v2 interactive UI, catalog browser, and `skills.sh` add picker.
+- `internal/skillssh` — `npx skills` argument validation, command execution, and output parsing.
+- `internal/folderdialog` — native OS folder picker (`osascript` on local macOS, `zenity` with `DISPLAY`/`WAYLAND_DISPLAY` on Linux).
+- `internal/platform` & `internal/summary` — symlink permission translation and plain-text batch summaries.
 
-## Logging
+**Hard dependency rules:**
+- Declare interfaces in the consuming package (`internal/app`, `internal/cli`); inject dependencies via constructors/parameters.
+- Keep all `charm.land/*` imports strictly inside `internal/tui`; domain/use-case packages must never import `internal/tui`.
+- Wrap third-party libraries and OS/process I/O behind thin project-owned interfaces.
 
-- Structured JSON when logging for debugging / observability.
-- Plain text only for user-facing CLI output.
+## Code & Domain Conventions
+
+- **Language:** Go identifiers and comments in English; user-facing CLI/TUI messages, error strings, and docs in Brazilian Portuguese (`pt-BR`).
+- **Structure & size:** Keep functions small and single-purpose (split when they mix responsibilities); keep files under 500 lines; prefer early returns with at most 2 levels of indentation.
+- **Types & naming:** Explicit Go types (no `any`); specific, searchable names (avoid generic `data`, `handler`, `Manager`).
+- **Errors:** Include both the offending value and the expected shape/state (e.g., `fmt.Errorf("diretório de agente %q: esperado .agents, .claude ou .devin", value)`).
+- **Output:** Plain text for CLI output; JSON is used only for `skills-manager status --json`.
+- **Symlink safety:** Re-inspect target state immediately before mutating; never overwrite existing conflicts; removals delete only local symlinks, never catalog sources.
+
+## Testing
+
+- Every new function gets a unit test; every bug fix gets a regression test.
+- Keep tests F.I.R.S.T (fast, independent, repeatable, self-validating, timely).
+- Mock external I/O (config store, catalog reader, commands, dialogs, DOM/clipboard) using **named fake types**, not inline stubs; use `t.TempDir()` for filesystem adapters.
+- Test TUI models deterministically with explicit messages and fixed window sizes (`tea.WindowSizeMsg`).
+- Installer tests (`scripts/install_test.sh`) must remain isolated and never touch real user installations.
+
+## Boundaries
+
+- **Always:** Run `gofmt`, `go vet ./...`, and relevant test commands before completing work; follow `.agents/skills/` procedures when explicitly invoked.
+- **Ask first:** Before adding third-party Go dependencies (`go.mod`), bumping config `schema_version`, changing CLI flags/exit codes, or editing `.goreleaser.yml` / `.github/workflows/release.yml`.
+- **Never:** Import `charm.land/*` outside `internal/tui`; break `CGO_ENABLED=0` or Linux/macOS builds; allow non-HTTPS downloads in `scripts/install.sh` outside `SKILLS_MANAGER_TEST_MODE=1`; overwrite symlink conflicts; create a duplicate `GEMINI.md` alongside this file.
+
+## References
+
+- User documentation & keybindings: `README.md`
+- CI & release definitions: `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `.goreleaser.yml`
+- Project workflow skills (PRD, TechSpec, tasks, QA, review): `.agents/skills/`
