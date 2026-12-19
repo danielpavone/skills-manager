@@ -9,6 +9,7 @@ import (
 
 	"github.com/danielpavone/skills-manager/internal/app"
 	"github.com/danielpavone/skills-manager/internal/skillssh"
+	"github.com/danielpavone/skills-manager/internal/termtext"
 )
 
 const addInvocation = "skills-manager add <fonte> --skill <nome...> [opções do skills.sh]"
@@ -76,9 +77,13 @@ func (r Runner) writeAddResult(result app.CatalogAddResult) int {
 		return r.writeUsage("uso: " + addInvocation)
 	}
 	if len(result.AddedSkillNames) == 0 {
-		fmt.Fprintf(r.output, "nenhuma skill nova no catálogo %s\n", result.CatalogPath)
+		fmt.Fprintf(r.output, "nenhuma skill nova no catálogo %s\n", termtext.SingleLine(result.CatalogPath))
 		return SuccessExitCode
 	}
-	fmt.Fprintf(r.output, "skills adicionadas ao catálogo %s: %s\n", result.CatalogPath, strings.Join(result.AddedSkillNames, ", "))
+	names := make([]string, 0, len(result.AddedSkillNames))
+	for _, name := range result.AddedSkillNames {
+		names = append(names, termtext.SingleLine(name))
+	}
+	fmt.Fprintf(r.output, "skills adicionadas ao catálogo %s: %s\n", termtext.SingleLine(result.CatalogPath), strings.Join(names, ", "))
 	return SuccessExitCode
 }

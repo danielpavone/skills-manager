@@ -186,3 +186,16 @@ func TestCatalogAdderKeepsCatalogAgentWhenAgentIsExplicit(t *testing.T) {
 		}
 	}
 }
+
+func TestCatalogAdderPrepareSelectionEncodesOptionLikeSkillNames(t *testing.T) {
+	path := agentdir.SkillsPath(t.TempDir(), agentdir.Agents)
+	factory := &FakeSkillsCommandFactory{command: &FakePreparedSkillsCommand{}}
+	adder := NewCatalogAdder(catalogAddStore(path), &FakeCatalogReader{}, factory, "", nil)
+	if _, err := adder.PrepareSelection(t.Context(), "owner/repo", []string{"--list", "Design Review"}); err != nil {
+		t.Fatalf("PrepareSelection() error = %v", err)
+	}
+	want := []string{"skills", "add", "owner/repo", "--skill=--list", "--skill=Design Review", "--agent", "codex", "claude-code", "devin", "-y"}
+	if !slices.Equal(factory.args, want) {
+		t.Fatalf("args = %q, want %q", factory.args, want)
+	}
+}

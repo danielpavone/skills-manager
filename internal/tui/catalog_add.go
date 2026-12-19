@@ -9,7 +9,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/danielpavone/skills-manager/internal/app"
 	"github.com/danielpavone/skills-manager/internal/project"
-	"github.com/danielpavone/skills-manager/internal/skillssh"
 )
 
 const (
@@ -21,7 +20,7 @@ const (
 
 type CatalogAdditions interface {
 	ListSourceSkills(ctx context.Context, source string) ([]app.SourceSkill, error)
-	Prepare(ctx context.Context, source string, extraArgs []string) (app.PreparedCatalogAdd, error)
+	PrepareSelection(ctx context.Context, source string, skillNames []string) (app.PreparedCatalogAdd, error)
 	Finish(ctx context.Context, prepared app.PreparedCatalogAdd, runErr error) (app.CatalogAddResult, error)
 }
 
@@ -281,8 +280,7 @@ func (m Model) startCatalogInstall() (tea.Model, tea.Cmd) {
 		m.catalogAdd.resize(m.width, m.height)
 		return m, nil
 	}
-	extraArgs := skillssh.SkillSelectionArgs(names)
-	prepared, err := m.catalogAdditions.Prepare(m.effectiveContext(), m.catalogAdd.source, extraArgs)
+	prepared, err := m.catalogAdditions.PrepareSelection(m.effectiveContext(), m.catalogAdd.source, names)
 	if err != nil {
 		m.catalogAdd.reset()
 		m.phase = phaseList

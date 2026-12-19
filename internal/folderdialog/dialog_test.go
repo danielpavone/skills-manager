@@ -151,3 +151,24 @@ func TestDialogRejectsRelativeOutput(t *testing.T) {
 		t.Fatalf("Choose() chosen = %t, error = %v; want error for empty output", chosen, err)
 	}
 }
+
+func TestAppleScriptSeparatesStartFolderWithDoubleDashAndZenityOmitsEmptyStart(t *testing.T) {
+	macRunner := &FakeDialogRunner{output: Output{Stdout: "/tmp/chosen\n"}}
+	_, _, err := New(fakeEnvironment{}.lookup, findInBin, "darwin", macRunner).Choose(context.Background(), "-e1+1")
+	if err != nil {
+		t.Fatalf("mac Choose() error = %v", err)
+	}
+	if len(macRunner.args) < 2 || macRunner.args[len(macRunner.args)-2] != "--" || macRunner.args[len(macRunner.args)-1] != "-e1+1" {
+		t.Fatalf("mac args = %q, want -- before start folder", macRunner.args)
+	}
+
+	linuxRunner := &FakeDialogRunner{output: Output{Stdout: "/tmp/chosen\n"}}
+	_, _, err = New(fakeEnvironment{"DISPLAY": ":0"}.lookup, findInBin, "linux", linuxRunner).Choose(context.Background(), "")
+	if err != nil {
+		t.Fatalf("linux Choose() error = %v", err)
+	}
+	want := []string{"--file-selection", "--directory"}
+	if !slices.Equal(linuxRunner.args, want) {
+		t.Fatalf("linux args = %q, want %q", linuxRunner.args, want)
+	}
+}

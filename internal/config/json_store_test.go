@@ -5,7 +5,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -26,7 +25,7 @@ func TestJSONStorePersistsAndReloadsConfiguration(t *testing.T) {
 	if reloaded != configured {
 		t.Fatalf("reloaded = %#v, want %#v", reloaded, configured)
 	}
-	if mode := fileMode(t, filepath.Join(directory, "settings", configFileName)); runtime.GOOS != "windows" && mode.Perm() != 0600 {
+	if mode := fileMode(t, filepath.Join(directory, "settings", configFileName)); mode.Perm() != 0600 {
 		t.Fatalf("config mode = %o, want 600", mode.Perm())
 	}
 }

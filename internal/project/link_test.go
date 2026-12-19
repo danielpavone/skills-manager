@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"syscall"
 	"testing"
 
 	"github.com/danielpavone/skills-manager/internal/agentdir"
@@ -146,5 +147,76 @@ func TestLinkStatePortugueseLabels(t *testing.T) {
 		if state.Label() != want {
 			t.Errorf("Label(%q)=%q, want %q", state, state.Label(), want)
 		}
+	}
+}
+
+func TestFilesystemLinksClassifiesCircularAndNotDirSymlinksAsBroken(t *testing.T) {
+	catalogRoot := t.TempDir()
+	projectRoot := t.TempDir()
+	makeProjectSkillsDirectory(t, projectRoot)
+	makeCatalogSkills(t, catalogRoot, "loop", "notdir", "healthy")
+
+	loopLink := filepath.Join(projectRoot, ".agents", "skills", "loop")
+	makeSymlink(t, loopLink, loopLink)
+
+	regularFile := filepath.Join(projectRoot, "regular-file")
+	writeFile(t, regularFile)
+	makeSymlink(t, filepath.Join(regularFile, "child"), filepath.Join(projectRoot, ".agents", "skills", "notdir"))
+	makeSymlink(t, filepath.Join(catalogRoot, "healthy"), filepath.Join(projectRoot, ".agents", "skills", "healthy"))
+
+	skills := catalogSkills(catalogRoot, "loop", "notdir", "healthy")
+	assessments, err := NewFilesystemLinks().Inspect(context.Background(), projectRoot, agentdir.Agents, skills)
+	if err != nil {
+		t.Fatalf("Inspect() error = %v, want circular and ENOTDIR symlinks classified as broken", err)
+	}
+	want := []LinkState{LinkBroken, LinkBroken, LinkInstalled}
+	if got := assessmentStates(assessments); !reflect.DeepEqual(got, want) {
+		t.Fatalf("states = %#v, want %#v", got, want)
+	}
+}
+
+func TestValidateSkillRejectsSlashBackslashAndNullByte(t *testing.T) {
+	catalogRoot := t.TempDir()
+	for _, invalidName := range []string{"/", "\\", "a/b", "a\\b", "bad\x00name", ".", "..", ""} {
+		err := validateSkill(catalog.Skill{Name: invalidName, SourcePath: filepath.Join(catalogRoot, "ok")})
+		if err == nil {
+			t.Errorf("validateSkill(%q) = nil, want error", invalidName)
+		}
+		if err := validateSkillName(invalidName); err == nil {
+			t.Errorf("validateSkillName(%q) = nil, want error", invalidName)
+		}
+	}
+}
+
+type FakeFailingStatFS struct {
+	FileSystem
+	failPath string
+	statErr  error
+}
+
+func (f FakeFailingStatFS) Stat(name string) (os.FileInfo, error) {
+	if name == f.failPath {
+		return nil, f.statErr
+	}
+	return f.FileSystem.Stat(name)
+}
+
+func TestFilesystemLinksReturnsUnwrappableFilesystemErrorOnUnexpectedStatFailure(t *testing.T) {
+	catalogRoot := t.TempDir()
+	projectRoot := t.TempDir()
+	makeProjectSkillsDirectory(t, projectRoot)
+	makeCatalogSkills(t, catalogRoot, "alpha")
+	linkPath := filepath.Join(projectRoot, ".agents", "skills", "alpha")
+	makeSymlink(t, filepath.Join(catalogRoot, "alpha"), linkPath)
+
+	links := NewFilesystemLinksWithFileSystem(FakeFailingStatFS{
+		FileSystem: osFileSystem{},
+		failPath:   linkPath,
+		statErr:    syscall.EIO,
+	})
+	_, err := links.Inspect(context.Background(), projectRoot, agentdir.Agents, catalogSkills(catalogRoot, "alpha"))
+	var domainErr *DomainError
+	if !errors.As(err, &domainErr) || domainErr.Code != ErrorFilesystemFailure || !errors.Is(err, syscall.EIO) {
+		t.Fatalf("Inspect() err = %v, want DomainError(%q) wrapping EIO", err, ErrorFilesystemFailure)
 	}
 }

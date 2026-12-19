@@ -203,9 +203,10 @@ func runCatalogSwitchSession(t *testing.T, base, projectPath string, steps []ses
 	}
 	reader := catalog.NewFilesystemReader()
 	return runScriptedSession(t, steps, func(ctx context.Context, input io.Reader, output io.Writer) (project.BatchResult, error) {
-		selection := NewSelectionUI(input, output).WithCatalogSwitch(app.NewCatalogConfigurator(store, reader), &FakeFolderDialog{})
-		selection.catalogSwitch.homeDir = func() (string, error) { return base, nil }
-		selection.windowWidth, selection.windowHeight = 80, 24
+		selection := NewSelectionUI(input, output).
+			WithCatalogSwitch(app.NewCatalogConfigurator(store, reader), &FakeFolderDialog{}).
+			WithFolderBrowser(catalog.NewFilesystemFolders(), func() (string, error) { return base, nil }).
+			WithWindowSize(80, 24)
 		manager := app.NewManageProject(store, reader, project.NewFilesystemLinks(), selection)
 		return manager.Manage(ctx, projectPath)
 	})
@@ -216,5 +217,29 @@ func writeSkill(t *testing.T, catalogPath, name string) {
 	mustMkdir(t, filepath.Join(catalogPath, name))
 	if err := os.WriteFile(filepath.Join(catalogPath, name, "SKILL.md"), []byte("# "+name), 0600); err != nil {
 		t.Fatalf("WriteFile() error = %v", err)
+	}
+}
+
+func mustMkdir(t *testing.T, path string) {
+	t.Helper()
+	if err := os.MkdirAll(path, 0700); err != nil {
+		t.Fatalf("MkdirAll(%q) error = %v", path, err)
+	}
+}
+
+func TestFinishCatalogSwitchKeepsPreviousActiveCatalogOnReloadError(t *testing.T) {
+	previous := activeCatalog("/home/alice/first/.agents/skills", agentdir.Agents)
+	next := activeCatalog("/home/alice/second/.claude/skills", agentdir.Claude)
+	reloader := &FakeAssessmentReloader{err: context.DeadlineExceeded}
+	model := modelWithCatalogSwitch(&FakeCatalogSwitcher{active: previous}, reloader)
+	model.catalogSwitch.active = previous
+
+	updated, _ := model.finishCatalogSwitch(next)
+	result := updated.(Model)
+	if result.catalogSwitch.active != previous {
+		t.Fatalf("active catalog = %#v, want previous %#v preserved on reload error", result.catalogSwitch.active, previous)
+	}
+	if result.listStatus.tone != statusError {
+		t.Fatalf("status = %#v, want error banner", result.listStatus)
 	}
 }

@@ -80,6 +80,31 @@ func TestRunnerRejectsUnsupportedSetupTarget(t *testing.T) {
 	}
 }
 
+func TestRunnerConfigSetHandlesHelpEqualsFlagAndFlagOrdering(t *testing.T) {
+	rootPath := t.TempDir()
+	catalogPath := filepath.Join(rootPath, ".claude", "skills")
+	createCLISkill(t, catalogPath)
+	store := config.NewJSONStore(filepath.Join(t.TempDir(), "settings"))
+	var output, errorOutput bytes.Buffer
+	runner := NewRunner(app.NewCatalogConfigurator(store, catalog.NewFilesystemReader()), "dev", &output, &errorOutput)
+
+	if exitCode := runner.Run(context.Background(), []string{"config", "set", "--help"}); exitCode != SuccessExitCode || !strings.Contains(output.String(), "config set") {
+		t.Fatalf("help exit = %d, output = %q, err = %q, want usage with exit 0", exitCode, output.String(), errorOutput.String())
+	}
+	output.Reset()
+	if exitCode := runner.Run(context.Background(), []string{"config", "set", "--target=.claude", rootPath}); exitCode != SuccessExitCode {
+		t.Fatalf("equals flag exit = %d, err = %q, want 0", exitCode, errorOutput.String())
+	}
+	configured, err := store.Load(context.Background())
+	if err != nil || configured.CatalogPath != catalogPath || string(configured.TargetDirectory) != ".claude" {
+		t.Fatalf("configured = %#v, err = %v, want claude target", configured, err)
+	}
+	errorOutput.Reset()
+	if exitCode := runner.Run(context.Background(), []string{"config", "set", "--unknown"}); exitCode != UsageExitCode {
+		t.Fatalf("unknown flag exit = %d, want 2", exitCode)
+	}
+}
+
 func TestRunnerReturnsDistinctUsageAndFailureCodes(t *testing.T) {
 	store := config.NewJSONStore(t.TempDir())
 	configurator := app.NewCatalogConfigurator(store, catalog.NewFilesystemReader())

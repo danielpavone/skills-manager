@@ -40,3 +40,25 @@ func TestApplyRejectsSymlinkedAgentsParentWithoutCreatingExternalDirectory(t *te
 		t.Fatalf("external entries = %v, %v, want empty directory", entries, err)
 	}
 }
+
+func TestApplyRejectsInternalRelativeSymlinkedSkillsParent(t *testing.T) {
+	projectRoot := t.TempDir()
+	skill := createApplySkill(t, t.TempDir(), "protected")
+	decoy := filepath.Join(projectRoot, "decoy")
+	if err := os.MkdirAll(decoy, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(projectRoot, ".agents"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	makeSymlink(t, "../decoy", filepath.Join(projectRoot, ".agents", "skills"))
+
+	result := NewFilesystemLinks().Apply(context.Background(), projectRoot, installChanges(projectRoot, skill))
+	if !result.HasFailures || result.Results[0].ErrorCode != ErrorLinkConflict {
+		t.Fatalf("result = %#v, want link_conflict on relative symlinked skills parent", result)
+	}
+	entries, err := os.ReadDir(decoy)
+	if err != nil || len(entries) != 0 {
+		t.Fatalf("decoy entries = %v, %v, want empty directory", entries, err)
+	}
+}

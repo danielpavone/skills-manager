@@ -3,6 +3,7 @@ package tui
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -317,5 +318,36 @@ func assertLinesFitWidth(t *testing.T, view string, expectedWidth int) {
 		if width := ansi.StringWidth(line); width > expectedWidth {
 			t.Fatalf("rendered line width = %d for %q, want at most %d", width, line, expectedWidth)
 		}
+	}
+}
+
+func TestModelRendersApplyingErrorAndQuitAfterApplyStates(t *testing.T) {
+	model := NewModel(testAssessments())
+	model.phase = phaseApplying
+	assertContains(t, ansi.Strip(model.View().Content), "aplicando alterações...")
+
+	updated, cmd := model.Update(applyResultMsg{err: errors.New("\x1b[31mfalha crítica\x1b[0m")})
+	model = updated.(Model)
+	if model.phase != phaseError || cmd != nil {
+		t.Fatalf("phase=%q cmd=%v, want phaseError without quit", model.phase, cmd)
+	}
+	view := ansi.Strip(model.View().Content)
+	assertContains(t, view, "falha ao aplicar alterações")
+	assertContains(t, view, "falha crítica")
+	if strings.Contains(model.View().Content, "\x1b[31m") {
+		t.Fatalf("error view leaked raw ANSI sequence: %q", model.View().Content)
+	}
+
+	model = NewModel(testAssessments())
+	model.quitAfterApply = true
+	_, quitCmd := model.Update(applyResultMsg{result: project.BatchResult{}})
+	if quitCmd == nil {
+		t.Fatal("quitAfterApply should return tea.Quit command")
+	}
+
+	model.setListStatus(statusBanner{text: "aviso", tone: statusInfo})
+	model.clearListStatus()
+	if model.listStatus.text != "" {
+		t.Fatalf("listStatus = %#v, want cleared", model.listStatus)
 	}
 }

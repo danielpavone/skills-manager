@@ -8,15 +8,17 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
-	"strconv"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
 )
 
-const pipeHoldingNpx FakeNpxExecutable = `/bin/sleep 30 &
+const pipeHoldingNpx FakeNpxExecutable = `exec 3>"$SKILLS_TEST_PARENT_FIFO"
+/bin/sleep 30 3>&- &
 printf '%s %s\n' "$$" "$!"
 if [ "$SKILLS_TEST_PARENT_EXIT" = wait ]; then wait; else exit "$SKILLS_TEST_PARENT_EXIT"; fi`
 
@@ -69,32 +71,42 @@ func TestCapturedListCleansDescendantAfterExitError(t *testing.T) {
 
 func runPipeHoldingList(t *testing.T, ctx context.Context, parentExit string) (int, <-chan error) {
 	t.Helper()
-	command, output := startPipeHoldingList(t, ctx, parentExit)
+	command, output, parentDone := startPipeHoldingList(t, ctx, parentExit)
 	finished := make(chan error, 1)
 	go func() { finished <- command.Run() }()
-	parent, descendant := awaitSourceChildPIDs(t, output)
-	assertLivePipeHolder(t, parent, descendant, parentExit == "wait")
+	_, descendant := awaitSourceChildPIDs(t, output)
+	assertLivePipeHolder(t, descendant, parentExit == "wait", parentDone)
 	return descendant, finished
 }
 
-func assertLivePipeHolder(t *testing.T, parent, descendant int, parentWaits bool) {
+func assertLivePipeHolder(t *testing.T, descendant int, parentWaits bool, parentDone <-chan struct{}) {
 	t.Helper()
 	t.Cleanup(func() {
-		if t.Failed() && isSourceProcessRunning(descendant) {
+		if t.Failed() && isDescendantRunning(descendant) {
 			_ = syscall.Kill(descendant, syscall.SIGKILL)
 		}
 	})
 	if !parentWaits {
-		assertSourceProcessStopped(t, parent)
+		select {
+		case <-parentDone:
+		case <-time.After(time.Second):
+			t.Fatal("parent process did not exit before cancellation")
+		}
 	}
-	if !isSourceProcessRunning(descendant) {
+	if !isDescendantRunning(descendant) {
 		t.Fatal("fake descendant exited before cancellation")
 	}
 }
 
-func startPipeHoldingList(t *testing.T, ctx context.Context, parentExit string) (InteractiveCommand, <-chan string) {
+func startPipeHoldingList(t *testing.T, ctx context.Context, parentExit string) (InteractiveCommand, <-chan string, <-chan struct{}) {
 	t.Helper()
 	pipeHoldingNpx.Install(t)
+	fifoPath := filepath.Join(t.TempDir(), "parent.fifo")
+	if err := syscall.Mkfifo(fifoPath, 0600); err != nil {
+		t.Fatalf("Mkfifo() error = %v", err)
+	}
+	parentDone := watchParentFIFO(t, fifoPath)
+	t.Setenv("SKILLS_TEST_PARENT_FIFO", fifoPath)
 	t.Setenv("SKILLS_TEST_PARENT_EXIT", parentExit)
 	command, err := (ExecFactory{}).NewSourceListCommand(ctx, t.TempDir(), []string{"skills", "add", "source", "--list"})
 	if err != nil {
@@ -103,7 +115,22 @@ func startPipeHoldingList(t *testing.T, ctx context.Context, parentExit string) 
 	output := &sourceListPIDOutput{line: make(chan string, 1)}
 	command.SetStdout(output)
 	command.SetStderr(io.Discard)
-	return command, output.line
+	return command, output.line, parentDone
+}
+
+func watchParentFIFO(t *testing.T, fifoPath string) <-chan struct{} {
+	t.Helper()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		file, err := os.OpenFile(fifoPath, os.O_RDONLY, 0)
+		if err != nil {
+			return
+		}
+		defer file.Close()
+		_, _ = io.Copy(io.Discard, file)
+	}()
+	return done
 }
 
 func awaitSourceChildPIDs(t *testing.T, output <-chan string) (int, int) {
@@ -136,7 +163,7 @@ func assertCanceledSourceList(t *testing.T, finished <-chan error) {
 func assertSourceProcessStopped(t *testing.T, pid int) {
 	t.Helper()
 	deadline := time.Now().Add(time.Second)
-	for isSourceProcessRunning(pid) {
+	for isDescendantRunning(pid) {
 		if time.Now().After(deadline) {
 			t.Fatalf("process %d is still running after group cancellation", pid)
 		}
@@ -144,8 +171,6 @@ func assertSourceProcessStopped(t *testing.T, pid int) {
 	}
 }
 
-func isSourceProcessRunning(pid int) bool {
-	output, err := exec.Command("/bin/ps", "-o", "stat=", "-p", strconv.Itoa(pid)).Output()
-	state := strings.TrimSpace(string(output))
-	return err == nil && state != "" && !strings.HasPrefix(state, "Z")
+func isDescendantRunning(pid int) bool {
+	return !errors.Is(syscall.Kill(pid, 0), syscall.ESRCH)
 }

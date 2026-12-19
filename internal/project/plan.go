@@ -2,6 +2,7 @@ package project
 
 import (
 	"path/filepath"
+	"strings"
 
 	"github.com/danielpavone/skills-manager/internal/agentdir"
 	"github.com/danielpavone/skills-manager/internal/catalog"
@@ -105,7 +106,7 @@ func validateAssessment(assessment LinkAssessment) error {
 		return selectionError(assessment.LinkPath, "link_path absoluto e limpo dentro de um diretório de skills suportado")
 	}
 	if filepath.Base(assessment.LinkPath) != assessment.Skill.Name || !isSkillsDirectory(filepath.Dir(assessment.LinkPath)) {
-		return selectionError(assessment.LinkPath, "destino direto <projeto>/{.agents,.claude,.devin}/skills/<nome>")
+		return selectionError(assessment.LinkPath, "destino direto "+agentdir.FormatSkillsPaths("<projeto>"))
 	}
 	if !isKnownLinkState(assessment.State) {
 		return selectionError(string(assessment.State), "estado de vínculo válido")
@@ -114,7 +115,7 @@ func validateAssessment(assessment LinkAssessment) error {
 }
 
 func validateSkillName(name string) error {
-	if name == "" || name == "." || name == ".." || filepath.Base(name) != name {
+	if name == "" || name == "." || name == ".." || strings.ContainsAny(name, "/\\\x00") || filepath.Base(name) != name {
 		return selectionError(name, "nome de skill não vazio e sem separadores de caminho")
 	}
 	return nil

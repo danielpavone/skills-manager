@@ -40,8 +40,23 @@ func TestSkillsPathUsesSelectedDirectory(t *testing.T) {
 }
 
 func TestFromSkillsPathRecognizesSupportedDirectory(t *testing.T) {
-	directory, err := FromSkillsPath(filepath.Join("project", ".devin", "skills"))
+	directory, err := FromSkillsPath(filepath.Join("project", ".devin", "skills") + "/")
 	if err != nil || directory != Devin {
 		t.Fatalf("FromSkillsPath() = %q, %v, want .devin", directory, err)
+	}
+	if _, err := FromSkillsPath(filepath.Join("project", ".agents", "other")); err == nil {
+		t.Fatal("FromSkillsPath(other) = nil, want error")
+	}
+}
+
+func TestFormatHelpersProduceExpectedLists(t *testing.T) {
+	if got := FormatList(); got != ".agents, .claude ou .devin" {
+		t.Fatalf("FormatList() = %q", got)
+	}
+	if got := FormatPipe(); got != ".agents|.claude|.devin" {
+		t.Fatalf("FormatPipe() = %q", got)
+	}
+	if got := FormatSkillsPaths("<raiz>"); got != "<raiz>/.agents/skills, <raiz>/.claude/skills ou <raiz>/.devin/skills" {
+		t.Fatalf("FormatSkillsPaths() = %q", got)
 	}
 }

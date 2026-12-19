@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"syscall"
 
 	"github.com/danielpavone/skills-manager/internal/agentdir"
 	"github.com/danielpavone/skills-manager/internal/catalog"
@@ -102,7 +103,7 @@ func (f FilesystemLinks) Inspect(ctx context.Context, projectPath string, target
 		return nil, err
 	}
 	if _, err := agentdir.Parse(string(target)); err != nil {
-		return nil, selectionError(string(target), "diretório .agents, .claude ou .devin")
+		return nil, selectionError(string(target), "diretório "+agentdir.FormatList())
 	}
 	absoluteProject, err := absoluteProjectPath(projectPath)
 	if err != nil {
@@ -160,8 +161,8 @@ func inspectSkillLink(ctx context.Context, fileSystem FileSystem, projectPath st
 	if err := contextError(ctx); err != nil {
 		return LinkAssessment{}, err
 	}
-	if _, err := fileSystem.Stat(skill.SourcePath); err != nil {
-		return LinkAssessment{}, filesystemError(skill.SourcePath, "origem da skill existente e acessível", err)
+	if err := verifySourceDirectory(fileSystem, skill.SourcePath); err != nil {
+		return LinkAssessment{}, err
 	}
 	linkInfo, err := fileSystem.Lstat(linkPath)
 	if errors.Is(err, os.ErrNotExist) {
@@ -186,7 +187,7 @@ func classifySymlink(fileSystem FileSystem, linkPath string, skill catalog.Skill
 		Skill: skill, LinkPath: linkPath, ActualTarget: &actualTarget,
 	}
 	resolved, err := fileSystem.Stat(linkPath)
-	if errors.Is(err, os.ErrNotExist) {
+	if isBrokenLinkTargetError(err) {
 		assessment.State = LinkBroken
 		return assessment, nil
 	}
@@ -204,9 +205,19 @@ func classifySymlink(fileSystem FileSystem, linkPath string, skill catalog.Skill
 	return assessment, nil
 }
 
+func isBrokenLinkTargetError(err error) bool {
+	if err == nil {
+		return false
+	}
+	return errors.Is(err, os.ErrNotExist) ||
+		errors.Is(err, syscall.ELOOP) ||
+		errors.Is(err, syscall.ENOTDIR) ||
+		errors.Is(err, os.ErrPermission)
+}
+
 func validateSkill(skill catalog.Skill) error {
-	if skill.Name == "" || skill.Name == "." || skill.Name == ".." || filepath.Base(skill.Name) != skill.Name {
-		return selectionError(skill.Name, "nome de skill não vazio e sem separadores de caminho")
+	if err := validateSkillName(skill.Name); err != nil {
+		return err
 	}
 	if !filepath.IsAbs(skill.SourcePath) || filepath.Clean(skill.SourcePath) != skill.SourcePath {
 		return selectionError(skill.SourcePath, "source_path absoluto e limpo")

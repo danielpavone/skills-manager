@@ -59,6 +59,14 @@ func TestCatalogConfigValidateRejectsUnsupportedSchema(t *testing.T) {
 	assertConfigError(t, err, ErrorConfigInvalid, "schema_version 1")
 }
 
+func TestDomainErrorUnwrapReturnsCause(t *testing.T) {
+	cause := errors.New("underlying cause")
+	err := &DomainError{Code: ErrorConfigInvalid, Value: "x", Expected: "y", Cause: cause}
+	if !errors.Is(err, cause) {
+		t.Fatalf("errors.Is(%v, cause) = false, want true", err)
+	}
+}
+
 func assertConfigError(t *testing.T, err error, code ErrorCode, expected string) {
 	t.Helper()
 	if err == nil {

@@ -38,14 +38,28 @@ func (ui SelectionUI) WithCatalogSwitch(switcher CatalogSwitcher, dialog folderd
 	return ui
 }
 
+func (ui SelectionUI) WithFolderBrowser(folders DirectoryLister, homeDir func() (string, error)) SelectionUI {
+	ui.catalogSwitch.folders = folders
+	ui.catalogSwitch.homeDir = homeDir
+	return ui
+}
+
 func (ui SelectionUI) startCatalogSwitch(ctx context.Context) catalogSwitchState {
 	options := ui.catalogSwitch
-	if options.switcher == nil {
+	if options.switcher == nil || options.folders == nil {
 		return catalogSwitchState{}
 	}
 	active, _ := options.switcher.Show(ctx)
-	home, _ := options.homeDir()
+	home := resolveHomeDir(options.homeDir)
 	return catalogSwitchState{options: options, home: home, active: active}
+}
+
+func resolveHomeDir(homeDir func() (string, error)) string {
+	if homeDir == nil {
+		return ""
+	}
+	home, _ := homeDir()
+	return home
 }
 
 func (m Model) hasCatalogSwitch() bool {
@@ -120,11 +134,12 @@ func (m Model) handleCatalogSwitchMsg(msg tea.Msg) (tea.Model, tea.Cmd, bool) {
 }
 
 func (m Model) finishCatalogSwitch(configured config.CatalogConfig) (tea.Model, tea.Cmd) {
-	m.catalogSwitch.active = configured
 	m.phase = phaseList
 	m.userChoices = make(map[string]bool)
 	assessments, reloadErr := m.assessmentReloader.Reload(m.effectiveContext())
-	if reloadErr != nil {
+	if reloadErr == nil {
+		m.catalogSwitch.active = configured
+	} else {
 		assessments = m.assessments
 	}
 	m.rebuildAssessments(assessments)
@@ -137,7 +152,7 @@ func catalogSwitchStatus(configured config.CatalogConfig, home string, reloadErr
 		return statusBanner{text: reloadErr.Error(), tone: statusError}
 	}
 	catalogPath := abbreviateHome(configured.CatalogPath, home)
-	text := fmt.Sprintf("catálogo: %s • destino: %s/skills", catalogPath, configured.EffectiveTargetDirectory())
+	text := fmt.Sprintf("catálogo: %s • destino: %s", catalogPath, agentdir.RelativeSkillsPath(configured.EffectiveTargetDirectory()))
 	return statusBanner{text: text, tone: statusInfo}
 }
 

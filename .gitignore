@@ -1,4 +1,5 @@
 .agents/
+.compozy/
 .DS_Store
 dist/
 /skills-manager

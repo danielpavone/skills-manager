@@ -32,6 +32,7 @@ func appleScriptArguments(start string) []string {
 		"-e", "on run argv",
 		"-e", `return POSIX path of (choose folder with prompt "Selecione o repositório de skills" default location (POSIX file (item 1 of argv)))`,
 		"-e", "end run",
+		"--",
 		start,
 	}
 }
@@ -45,8 +46,12 @@ func zenityDialog() platformDialog {
 }
 
 func zenityArguments(start string) []string {
+	args := []string{"--file-selection", "--directory"}
+	if strings.TrimSpace(start) == "" {
+		return args
+	}
 	directory := strings.TrimSuffix(filepath.Clean(start), "/") + "/"
-	return []string{"--file-selection", "--directory", "--filename=" + directory}
+	return append(args, "--filename="+directory)
 }
 
 func isZenityCanceled(output Output) bool {

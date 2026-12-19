@@ -55,6 +55,10 @@ func (a CatalogAdder) Prepare(ctx context.Context, source string, extraArgs []st
 	return a.prepareCatalogCommand(ctx, location, request)
 }
 
+func (a CatalogAdder) PrepareSelection(ctx context.Context, source string, skillNames []string) (PreparedCatalogAdd, error) {
+	return a.Prepare(ctx, source, skillssh.SkillSelectionArgs(skillNames))
+}
+
 func (a CatalogAdder) prepareSourceRequest(source string, extraArgs []string) (skillssh.AddRequest, error) {
 	request, err := skillssh.ParseAddRequest(source, extraArgs)
 	if err != nil {
@@ -91,7 +95,7 @@ func (a CatalogAdder) catalogLocation(ctx context.Context) (catalogAddLocation, 
 	directory, err := agentdir.FromSkillsPath(path)
 	if err != nil {
 		return catalogAddLocation{}, &CatalogRootError{
-			Code: ErrorCatalogRootUnresolved, Value: path, Expected: "<raiz>/<.agents|.claude|.devin>/skills",
+			Code: ErrorCatalogRootUnresolved, Value: path, Expected: "<raiz>/<" + agentdir.FormatPipe() + ">/skills",
 		}
 	}
 	return catalogAddLocation{path: path, root: filepath.Dir(filepath.Dir(path)), directory: directory}, nil
@@ -107,9 +111,13 @@ func (a CatalogAdder) prepareCatalogCommand(ctx context.Context, location catalo
 		return prepared, nil
 	}
 	before, err := a.reader.Read(ctx, location.path)
-	if err == nil {
-		prepared.before = catalogSkillNames(before)
+	if err != nil {
+		if ctx.Err() != nil {
+			return PreparedCatalogAdd{}, ctx.Err()
+		}
+		return prepared, nil
 	}
+	prepared.before = catalogSkillNames(before)
 	return prepared, nil
 }
 

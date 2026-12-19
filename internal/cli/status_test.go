@@ -70,6 +70,15 @@ func TestStatusJSONRoundTrip(t *testing.T) {
 	}
 }
 
+func TestStatusJSONEncodesNilLinksAsEmptyArray(t *testing.T) {
+	var out, stderr bytes.Buffer
+	inspector := &FakeInspector{}
+	runner := NewRunner(app.CatalogConfigurator{}, "dev", &out, &stderr, inspector)
+	if code := runner.Run(t.Context(), []string{"status", "--json"}); code != 0 || strings.TrimSpace(out.String()) != "[]" {
+		t.Fatalf("code=%d stdout=%q stderr=%q, want []", code, out.String(), stderr.String())
+	}
+}
+
 func TestStatusMissingCatalogSkipsChooser(t *testing.T) {
 	var out, stderr bytes.Buffer
 	chooser := &FakeCatalogRootChooser{}

@@ -44,7 +44,8 @@ const (
 )
 
 func ParseAddRequest(source string, extras []string) (AddRequest, error) {
-	if strings.TrimSpace(source) == "" || strings.HasPrefix(source, "-") {
+	trimmed := strings.TrimSpace(source)
+	if trimmed == "" || strings.HasPrefix(trimmed, "-") {
 		return AddRequest{}, &UsageError{fmt.Sprintf("fonte %q: esperado repositório, URL ou caminho local que não comece com '-'", source)}
 	}
 	end := slices.Index(extras, "--")
@@ -88,14 +89,64 @@ func (r AddRequest) Arguments() []string {
 	}
 	args = append(args, r.extras[:r.optionEnd]...)
 	if r.flags&flagAgent == 0 {
-		args = append(args, "--agent", "codex", "claude-code", "devin")
-	} else if r.catalogAgent != "" {
+		args = append(args, "--agent")
+		args = append(args, defaultCatalogAgents()...)
+	} else if r.catalogAgent != "" && !hasExplicitAgent(r.extras[:r.optionEnd], r.catalogAgent) {
 		args = append(args, "--agent="+r.catalogAgent)
 	}
 	if r.flags&flagYes == 0 {
 		args = append(args, "-y")
 	}
 	return append(args, r.extras[r.optionEnd:]...)
+}
+
+func defaultCatalogAgents() []string {
+	all := agentdir.All()
+	agents := make([]string, 0, len(all))
+	for _, directory := range all {
+		agents = append(agents, catalogAgents[directory])
+	}
+	return agents
+}
+
+func hasExplicitAgent(extras []string, target string) bool {
+	for index := 0; index < len(extras); index++ {
+		option := parseAddOption(extras[index])
+		if option.flags&flagAgent == 0 {
+			continue
+		}
+		if option.inline {
+			if containsCommaToken(option.value, target) {
+				return true
+			}
+			continue
+		}
+		if hasFollowingAgentToken(extras[index+1:], target) {
+			return true
+		}
+	}
+	return false
+}
+
+func hasFollowingAgentToken(following []string, target string) bool {
+	for _, token := range following {
+		if token != "-" && strings.HasPrefix(token, "-") {
+			return false
+		}
+		if containsCommaToken(token, target) {
+			return true
+		}
+	}
+	return false
+}
+
+func containsCommaToken(raw, target string) bool {
+	for part := range strings.SplitSeq(raw, ",") {
+		if strings.TrimSpace(part) == target {
+			return true
+		}
+	}
+	return false
 }
 
 func (r AddRequest) explicitListExtras() []string {
