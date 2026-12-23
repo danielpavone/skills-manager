@@ -63,7 +63,11 @@ func (m Model) renderList() string {
 	if m.list.FilterState() != list.Unfiltered {
 		search = "  " + m.list.FilterInput.View() + "  " + m.styles.muted.Render(m.listHint())
 	}
-	help := "  " + m.styles.muted.Render("↑/↓ mover • space marcar • a adicionar • c catálogo • enter revisar • q sair")
+	helpText := "↑/↓ • space • a adicionar • c catálogo • enter revisar • ? tutorial • q sair"
+	if m.width >= 94 {
+		helpText = "↑/↓ mover • space marcar • a adicionar • c catálogo • enter revisar • ? tutorial • q sair"
+	}
+	help := "  " + m.styles.muted.Render(helpText)
 	status := renderStatusBanner(m.listStatus, m.styles)
 	if m.height < 12 {
 		return fitViewWidth(compactListLines(title, search, m.list.View(), status, help), m.width)
@@ -84,6 +88,8 @@ func (m Model) updateListAction(key tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.openCatalogAdd()
 	case "c":
 		return m.openCatalogSwitch()
+	case "?":
+		return m.openTutorial()
 	case "enter":
 		m.phase, m.scrollRow = phaseConfirm, 0
 	case "esc", "q":
