@@ -32,8 +32,8 @@ func TestHelpAndInvalidStatusNeedNoCatalog(t *testing.T) {
 	runner := NewRunner(app.CatalogConfigurator{}, "dev", &out, &stderr, inspector)
 	for _, arg := range []string{"-h", "--help", "help"} {
 		out.Reset()
-		if runner.Run(t.Context(), []string{arg}) != 0 || !strings.Contains(out.String(), statusUsage) || stderr.Len() != 0 {
-			t.Fatalf("%s: stdout=%q stderr=%q, expected status usage", arg, out.String(), stderr.String())
+		if runner.Run(t.Context(), []string{arg}) != 0 || !strings.Contains(out.String(), statusUsage) || !strings.Contains(out.String(), "? para abrir o tutorial interativo") || stderr.Len() != 0 {
+			t.Fatalf("%s: stdout=%q stderr=%q, expected status usage and tutorial hint", arg, out.String(), stderr.String())
 		}
 	}
 	if runner.Run(t.Context(), []string{"status", "--bad"}) != 2 || !strings.Contains(stderr.String(), "--bad") || inspector.inspections != 0 {

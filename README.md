@@ -78,9 +78,15 @@ destino: .claude/skills
 
 Configurações criadas por versões anteriores, sem um destino salvo, continuam procurando e instalando em `.agents/skills`.
 
+### Tutorial interativo de primeiro uso
+
+Na primeira execução, se ainda não houver configuração salva, `skills-manager` abre automaticamente um **tutorial interativo** guiado antes da escolha do catálogo. Ele oferece uma simulação segura (sem alterar arquivos reais) para praticar navegação, seleção, filtro e revisão de skills.
+
+Para ir direto à escolha do catálogo, pressione `s` para pular o tutorial. Depois de configurado, você pode reabrir o tutorial interativo a qualquer momento pressionando `?` na lista de skills.
+
 ### Escolher o catálogo na TUI
 
-Na primeira execução, se ainda não houver configuração, `skills-manager` abre um navegador de pastas na sua pasta pessoal em vez de falhar com `config_missing`. Depois de salvar, a lista de skills do projeto abre normalmente. Na lista, pressione `c` para abrir o mesmo navegador e trocar de catálogo. Ele começa na raiz do catálogo ativo.
+Após concluir ou pular o tutorial na primeira execução, se ainda não houver configuração, `skills-manager` abre um navegador de pastas na sua pasta pessoal em vez de falhar com `config_missing`. Depois de salvar, a lista de skills do projeto abre normalmente. Na lista, pressione `c` para abrir o mesmo navegador e trocar de catálogo. Ele começa na raiz do catálogo ativo.
 
 Navegue até a raiz do repositório de skills e pressione `s`. O navegador procura o catálogo em `<raiz>/<diretório>/skills`. Ele tenta primeiro o destino ativo, ou `.agents` na primeira execução, e depois `.agents`, `.claude` e `.devin`, nessa ordem. O diretório encontrado passa a ser o destino no projeto. Se a pasta não tiver catálogo, o erro aparece no próprio navegador e você pode escolher outra pasta.
 
@@ -144,6 +150,7 @@ Atalhos principais:
 | `u` | restaurar a seleção do projeto inteiro, inclusive fora do filtro, antes de aplicar |
 | `a` | adicionar skill do skills.sh ao catálogo |
 | `c` | escolher ou trocar o catálogo |
+| `?` | abrir o tutorial interativo |
 | `enter` | aplicar a pesquisa; abrir ou concluir a confirmação; voltar às skills após aplicar |
 | `y` | aplicar alterações |
 | `esc` | cancelar ou limpar a pesquisa; voltar ou cancelar a operação |

@@ -29,7 +29,8 @@ const helpText = `skills-manager • Gerencie as skills do projeto atual
 
 Na lista, use / para pesquisar e espaço para marcar.
 Use + ou - para marcar ou desmarcar os resultados e u para desfazer
-as mudanças pendentes. Pressione enter para revisar antes de aplicar.`
+as mudanças pendentes. Pressione enter para revisar antes de aplicar
+e ? para abrir o tutorial interativo.`
 
 func (r Runner) runStatus(ctx context.Context, args []string) int {
 	if len(args) > 1 || (len(args) == 1 && args[0] != "--json") {
