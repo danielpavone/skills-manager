@@ -22,16 +22,17 @@ const (
 )
 
 type Runner struct {
-	catalog     app.CatalogConfigurator
-	catalogAdd  CatalogAddUseCase
-	rootChooser CatalogRootChooser
-	homeDir     func() (string, error)
-	project     ProjectUseCase
-	projectPath string
-	version     string
-	input       io.Reader
-	output      io.Writer
-	errorOutput io.Writer
+	catalog          app.CatalogConfigurator
+	catalogAdd       CatalogAddUseCase
+	firstRunTutorial FirstRunTutorial
+	rootChooser      CatalogRootChooser
+	homeDir          func() (string, error)
+	project          ProjectUseCase
+	projectPath      string
+	version          string
+	input            io.Reader
+	output           io.Writer
+	errorOutput      io.Writer
 }
 
 type ProjectUseCase interface {

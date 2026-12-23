@@ -55,6 +55,7 @@ func runCLIWithIO(ctx context.Context, store config.JSONStore, projectPath strin
 	manager := app.NewManageProject(store, reader, links, selection)
 	runner := cli.NewRunnerWithProject(configurator, manager, projectPath, version, stdout, stderr).
 		WithCatalogAdd(add, stdin).
+		WithFirstRunTutorial(selection).
 		WithCatalogRootChooser(selection, os.UserHomeDir)
 	return runner.Run(ctx, args)
 }

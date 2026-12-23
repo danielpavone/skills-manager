@@ -11,8 +11,17 @@ import (
 	"github.com/danielpavone/skills-manager/internal/termtext"
 )
 
+type FirstRunTutorial interface {
+	RunFirstRunTutorial(ctx context.Context) error
+}
+
 type CatalogRootChooser interface {
 	ChooseCatalogRoot(ctx context.Context, start string, confirm func(context.Context, string) (config.CatalogConfig, error)) (config.CatalogConfig, error)
+}
+
+func (r Runner) WithFirstRunTutorial(tutorial FirstRunTutorial) Runner {
+	r.firstRunTutorial = tutorial
+	return r
 }
 
 func (r Runner) WithCatalogRootChooser(chooser CatalogRootChooser, homeDir func() (string, error)) Runner {
@@ -33,6 +42,9 @@ func (r Runner) manageProject(ctx context.Context) (project.BatchResult, error) 
 }
 
 func (r Runner) onboardCatalog(ctx context.Context) error {
+	if err := r.runFirstRunTutorial(ctx); err != nil {
+		return err
+	}
 	start, err := r.homeDir()
 	if err != nil {
 		return fmt.Errorf("diretório pessoal: esperado pasta inicial para escolher o catálogo: %w", err)
@@ -46,6 +58,13 @@ func (r Runner) onboardCatalog(ctx context.Context) error {
 	}
 	fmt.Fprintf(r.output, "catálogo configurado: %s\n", termtext.SingleLine(configured.CatalogPath))
 	return nil
+}
+
+func (r Runner) runFirstRunTutorial(ctx context.Context) error {
+	if r.firstRunTutorial == nil {
+		return nil
+	}
+	return r.firstRunTutorial.RunFirstRunTutorial(ctx)
 }
 
 func isConfigMissing(err error) bool {

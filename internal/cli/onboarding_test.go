@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -15,13 +16,31 @@ import (
 	"github.com/danielpavone/skills-manager/internal/project"
 )
 
+type FakeFirstRunTutorial struct {
+	err    error
+	calls  int
+	events *[]string
+}
+
+func (f *FakeFirstRunTutorial) RunFirstRunTutorial(_ context.Context) error {
+	f.calls++
+	if f.events != nil {
+		*f.events = append(*f.events, "tutorial")
+	}
+	return f.err
+}
+
 type FakeCatalogRootChooser struct {
 	root   string
 	err    error
 	starts []string
+	events *[]string
 }
 
 func (f *FakeCatalogRootChooser) ChooseCatalogRoot(ctx context.Context, start string, confirm func(context.Context, string) (config.CatalogConfig, error)) (config.CatalogConfig, error) {
+	if f.events != nil {
+		*f.events = append(*f.events, "chooser")
+	}
 	f.starts = append(f.starts, start)
 	if f.err != nil {
 		return config.CatalogConfig{}, f.err
@@ -118,5 +137,107 @@ func TestRunnerDoesNotOnboardForOtherProjectErrors(t *testing.T) {
 
 	if exitCode := runner.Run(context.Background(), nil); exitCode != FailureExitCode || len(chooser.starts) != 0 {
 		t.Fatalf("exit code = %d, chooser starts = %v; want failure without chooser", exitCode, chooser.starts)
+	}
+}
+
+func TestRunnerRunsFirstRunTutorialBeforeChoosingCatalog(t *testing.T) {
+	root := t.TempDir()
+	catalogPath := agentdir.SkillsPath(root, agentdir.Claude)
+	createCLISkill(t, catalogPath)
+	var events []string
+	tutorial := &FakeFirstRunTutorial{events: &events}
+	chooser := &FakeCatalogRootChooser{root: root, events: &events}
+	runner, fixture := newOnboardingRunner(t, chooser)
+	runner = runner.WithFirstRunTutorial(tutorial)
+
+	if exitCode := runner.Run(context.Background(), nil); exitCode != SuccessExitCode {
+		t.Fatalf("Run() exit code = %d, want 0; error = %s", exitCode, fixture.errors.String())
+	}
+	if !slices.Equal(events, []string{"tutorial", "chooser"}) {
+		t.Fatalf("events = %v, want [tutorial chooser]", events)
+	}
+	if tutorial.calls != 1 || len(chooser.starts) != 1 || fixture.manager.calls != 2 {
+		t.Fatalf("tutorial calls = %d, chooser starts = %v, manage calls = %d; want 1, 1 and 2", tutorial.calls, chooser.starts, fixture.manager.calls)
+	}
+	saved, err := fixture.store.Load(context.Background())
+	if err != nil || saved.CatalogPath != catalogPath || saved.TargetDirectory != agentdir.Claude {
+		t.Fatalf("saved = %#v, %v; want detected .claude catalog %q", saved, err, catalogPath)
+	}
+	output := fixture.output.String()
+	if !strings.Contains(output, "catálogo configurado: "+catalogPath) || !strings.Contains(output, "instaladas:\n- tdd") {
+		t.Fatalf("output = %q, want configured catalog then summary", output)
+	}
+}
+
+func TestRunnerReportsCancellationWhenFirstRunTutorialIsCanceled(t *testing.T) {
+	tutorial := &FakeFirstRunTutorial{err: app.ErrSelectionCanceled}
+	chooser := &FakeCatalogRootChooser{root: t.TempDir()}
+	runner, fixture := newOnboardingRunner(t, chooser)
+	runner = runner.WithFirstRunTutorial(tutorial)
+
+	if exitCode := runner.Run(context.Background(), nil); exitCode != SuccessExitCode {
+		t.Fatalf("Run() exit code = %d, want 0; error = %s", exitCode, fixture.errors.String())
+	}
+	if tutorial.calls != 1 || len(chooser.starts) != 0 || fixture.manager.calls != 1 {
+		t.Fatalf("tutorial calls = %d, chooser starts = %v, manage calls = %d; want tutorial only without chooser", tutorial.calls, chooser.starts, fixture.manager.calls)
+	}
+	if !strings.Contains(fixture.output.String(), "operação cancelada") || fixture.errors.Len() != 0 {
+		t.Fatalf("output = %q, errors = %q; want cancellation message without stderr", fixture.output.String(), fixture.errors.String())
+	}
+	if _, err := fixture.store.Load(context.Background()); !isConfigMissing(err) {
+		t.Fatalf("store error = %v, want config still missing", err)
+	}
+}
+
+func TestRunnerFailsWithoutChooserWhenFirstRunTutorialReturnsError(t *testing.T) {
+	cases := []struct {
+		name    string
+		err     error
+		wantErr string
+	}{
+		{name: "unexpected error", err: errors.New("tutorial_failed"), wantErr: "tutorial_failed"},
+		{name: "context canceled", err: context.Canceled, wantErr: context.Canceled.Error()},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			tutorial := &FakeFirstRunTutorial{err: tc.err}
+			chooser := &FakeCatalogRootChooser{root: t.TempDir()}
+			runner, fixture := newOnboardingRunner(t, chooser)
+			runner = runner.WithFirstRunTutorial(tutorial)
+
+			if exitCode := runner.Run(context.Background(), nil); exitCode != FailureExitCode {
+				t.Fatalf("Run() exit code = %d, want 1", exitCode)
+			}
+			if tutorial.calls != 1 || len(chooser.starts) != 0 || fixture.manager.calls != 1 {
+				t.Fatalf("tutorial calls = %d, chooser starts = %v, manage calls = %d; want tutorial failure without chooser", tutorial.calls, chooser.starts, fixture.manager.calls)
+			}
+			if !strings.Contains(fixture.errors.String(), tc.wantErr) {
+				t.Fatalf("error output = %q, want %q", fixture.errors.String(), tc.wantErr)
+			}
+		})
+	}
+}
+
+func TestRunnerSkipsFirstRunTutorialWhenConfigAlreadyExists(t *testing.T) {
+	catalogPath := t.TempDir()
+	createCLISkill(t, catalogPath)
+	tutorial := &FakeFirstRunTutorial{}
+	chooser := &FakeCatalogRootChooser{root: t.TempDir()}
+	runner, fixture := newOnboardingRunner(t, chooser)
+	runner = runner.WithFirstRunTutorial(tutorial)
+
+	cfg, err := config.NewCatalogConfig(catalogPath)
+	if err != nil {
+		t.Fatalf("NewCatalogConfig() error = %v", err)
+	}
+	if err := fixture.store.Save(context.Background(), cfg); err != nil {
+		t.Fatalf("Save() error = %v", err)
+	}
+
+	if exitCode := runner.Run(context.Background(), nil); exitCode != SuccessExitCode {
+		t.Fatalf("Run() exit code = %d, want 0; error = %s", exitCode, fixture.errors.String())
+	}
+	if tutorial.calls != 0 || len(chooser.starts) != 0 || fixture.manager.calls != 1 {
+		t.Fatalf("tutorial calls = %d, chooser starts = %v, manage calls = %d; want direct project management", tutorial.calls, chooser.starts, fixture.manager.calls)
 	}
 }
