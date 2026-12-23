@@ -70,42 +70,25 @@ func TestRunCLIWithIOOpensFirstRunTutorialWhenConfigIsMissing(t *testing.T) {
 
 		projectPath := t.TempDir()
 		store := config.NewJSONStore(filepath.Join(t.TempDir(), "settings"))
-		inputReader, inputWriter, err := os.Pipe()
-		if err != nil {
-			t.Fatalf("os.Pipe() error = %v", err)
-		}
-		defer inputReader.Close()
-		defer inputWriter.Close()
-
 		stdout := newNotifiedBuffer()
 		stderr := newNotifiedBuffer()
-		done := make(chan int, 1)
-		finished := make(chan struct{})
-		go func() {
-			defer close(finished)
-			done <- runCLIWithIO(ctx, store, projectPath, nil, inputReader, stdout, stderr)
-		}()
-
-		if !waitForBufferCount(ctx, finished, stdout, "\x1b[?1049h", 1) {
-			t.Fatalf("first-run tutorial did not start; stdout=%q stderr=%q", stdout.String(), stderr.String())
-		}
-		// Keep stdin open after "q": only the tutorial handles "q" as cancel,
-		// whereas the catalog browser ignores "q".
-		if _, err := io.WriteString(inputWriter, "q"); err != nil {
-			t.Fatalf("write cancel key error = %v", err)
+		input := &steppedTerminalInput{
+			ctx:    ctx,
+			stdout: stdout,
+			turns: []inputTurn{
+				{waitNeedle: "\x1b[?1049h", waitCount: 1, send: "q"},
+			},
 		}
 
-		var exitCode int
-		select {
-		case exitCode = <-done:
-		case <-ctx.Done():
-			t.Fatalf("runCLIWithIO timed out after q; stdout=%q stderr=%q", stdout.String(), stderr.String())
-		}
+		exitCode := runCLIWithIO(ctx, store, projectPath, nil, input, stdout, stderr)
 
 		output := stdout.String()
 		errOutput := stderr.String()
 		if exitCode != cli.SuccessExitCode || errOutput != "" {
 			t.Fatalf("exitCode=%d stderr=%q, want 0 and empty stderr", exitCode, errOutput)
+		}
+		if got := strings.Count(output, "\x1b[?1049h"); got != 1 {
+			t.Fatalf("alt-screen count = %d, want 1 (tutorial only); stdout=%q", got, output)
 		}
 		if !strings.Contains(output, "operação cancelada") {
 			t.Fatalf("stdout=%q, want cancellation message", output)
@@ -123,51 +106,71 @@ func TestRunCLIWithIOOpensFirstRunTutorialWhenConfigIsMissing(t *testing.T) {
 
 		projectPath := t.TempDir()
 		store := config.NewJSONStore(filepath.Join(t.TempDir(), "settings"))
-		inputReader, inputWriter, err := os.Pipe()
-		if err != nil {
-			t.Fatalf("os.Pipe() error = %v", err)
-		}
-		defer inputReader.Close()
-		defer inputWriter.Close()
-
 		stdout := newNotifiedBuffer()
 		stderr := newNotifiedBuffer()
-		done := make(chan int, 1)
-		finished := make(chan struct{})
-		go func() {
-			defer close(finished)
-			done <- runCLIWithIO(ctx, store, projectPath, nil, inputReader, stdout, stderr)
-		}()
-
-		if !waitForBufferCount(ctx, finished, stdout, "\x1b[?1049h", 1) {
-			t.Fatalf("first-run tutorial did not start; stdout=%q stderr=%q", stdout.String(), stderr.String())
-		}
-		if _, err := io.WriteString(inputWriter, "s"); err != nil {
-			t.Fatalf("write skip key error = %v", err)
-		}
-		if !waitForBufferCount(ctx, finished, stdout, "\x1b[?1049h", 2) {
-			t.Fatalf("catalog chooser did not start after skipping tutorial; stdout=%q stderr=%q", stdout.String(), stderr.String())
-		}
-		if _, err := io.WriteString(inputWriter, "\x03"); err != nil {
-			t.Fatalf("write ctrl+c error = %v", err)
+		input := &steppedTerminalInput{
+			ctx:    ctx,
+			stdout: stdout,
+			turns: []inputTurn{
+				{waitNeedle: "\x1b[?1049h", waitCount: 1, send: "s"},
+				{waitNeedle: "\x1b[?1049h", waitCount: 2, send: "\x03"},
+			},
 		}
 
-		var exitCode int
-		select {
-		case exitCode = <-done:
-		case <-ctx.Done():
-			t.Fatalf("runCLIWithIO timed out after ctrl+c; stdout=%q stderr=%q", stdout.String(), stderr.String())
-		}
+		exitCode := runCLIWithIO(ctx, store, projectPath, nil, input, stdout, stderr)
 
 		output := stdout.String()
 		errOutput := stderr.String()
 		if exitCode != cli.SuccessExitCode || errOutput != "" {
 			t.Fatalf("exitCode=%d stderr=%q, want 0 and empty stderr", exitCode, errOutput)
 		}
+		if got := strings.Count(output, "\x1b[?1049h"); got != 2 {
+			t.Fatalf("alt-screen count = %d, want 2 (tutorial then catalog chooser); stdout=%q", got, output)
+		}
 		if !strings.Contains(output, "operação cancelada") {
 			t.Fatalf("stdout=%q, want cancellation message", output)
 		}
 	})
+}
+
+type inputTurn struct {
+	waitNeedle string
+	waitCount  int
+	send       string
+}
+
+type steppedTerminalInput struct {
+	ctx    context.Context
+	stdout *notifiedBuffer
+	turns  []inputTurn
+
+	mu      sync.Mutex
+	index   int
+	needEOF bool
+}
+
+func (r *steppedTerminalInput) Read(p []byte) (int, error) {
+	r.mu.Lock()
+	if r.needEOF {
+		r.needEOF = false
+		r.mu.Unlock()
+		return 0, io.EOF
+	}
+	if r.index >= len(r.turns) {
+		r.mu.Unlock()
+		return 0, io.EOF
+	}
+	turn := r.turns[r.index]
+	r.index++
+	r.mu.Unlock()
+
+	if !waitForBufferCount(r.ctx, r.stdout, turn.waitNeedle, turn.waitCount) {
+		return 0, io.EOF
+	}
+	r.mu.Lock()
+	r.needEOF = true
+	r.mu.Unlock()
+	return copy(p, turn.send), nil
 }
 
 type notifiedBuffer struct {
@@ -197,11 +200,9 @@ func (b *notifiedBuffer) String() string {
 	return b.buf.String()
 }
 
-func waitForBufferCount(ctx context.Context, finished <-chan struct{}, buf *notifiedBuffer, needle string, want int) bool {
+func waitForBufferCount(ctx context.Context, buf *notifiedBuffer, needle string, want int) bool {
 	for strings.Count(buf.String(), needle) < want {
 		select {
-		case <-finished:
-			return strings.Count(buf.String(), needle) >= want
 		case <-ctx.Done():
 			return false
 		case <-buf.updated:
