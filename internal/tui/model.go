@@ -47,6 +47,7 @@ type Model struct {
 	assessmentReloader AssessmentReloader
 	catalogAdd         catalogAddState
 	catalogSwitch      catalogSwitchState
+	tutorial           tutorialModel
 	listStatus         statusBanner
 }
 
@@ -85,6 +86,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return updated, cmd
 	}
 	if updated, cmd, handled := m.handleCatalogSwitchMsg(msg); handled {
+		return updated, cmd
+	}
+	if updated, cmd, handled := m.handleTutorialMsg(msg); handled {
 		return updated, cmd
 	}
 	key, ok := msg.(tea.KeyPressMsg)
@@ -182,6 +186,7 @@ func (m *Model) resize(width, height int) {
 	m.list.SetSize(m.width, listHeight(m.height, m.listStatus.text != ""))
 	m.catalogAdd.resize(m.width, m.height)
 	m.resizeCatalogSwitch()
+	m.resizeTutorial()
 }
 
 func (m *Model) toggleCurrent() {
@@ -216,6 +221,9 @@ func (m Model) renderContent() string {
 	}
 	if m.phase == phaseCatalogSwitch {
 		return m.catalogSwitch.browser.View()
+	}
+	if m.phase == phaseTutorial {
+		return m.tutorial.View()
 	}
 	switch m.phase {
 	case phaseConfirm, phaseSummary:
